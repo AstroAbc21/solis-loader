@@ -8,5 +8,3 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/AstroAbc21/solis-load
 ```
 
 Get your key and personal one-liner from the SOLIS Discord: <https://discord.gg/kH4M6N4A96>
-
-> Published from the private SOLIS repo by `hub/tools/publish_loader.mjs` — don't edit here.
