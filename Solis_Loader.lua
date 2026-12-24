@@ -140,26 +140,27 @@ local C = {
   BLACK = rgb(0, 0, 0),
   WHITE = rgb(255, 255, 255),
   BG = rgb(15, 15, 23),
-  BG_DEEP = rgb(9, 9, 15),
-  BG_CARD = rgb(20, 20, 31),
-  BACKDROP = rgb(5, 5, 10),
-  CARD = rgb(26, 26, 40),
-  CARD_HOVER = rgb(34, 34, 53),
-  CARD_HI = rgb(38, 34, 52),
-  BORDER = rgb(52, 50, 76),
-  BORDER_SOFT = rgb(38, 37, 57),
-  TRACK = rgb(34, 34, 52),
+  INK = rgb(15, 11, 18),
+  BG_DEEP = rgb(10, 7, 13),
+  BG_CARD = rgb(23, 17, 28),
+  BACKDROP = rgb(8, 6, 11),
+  CARD = rgb(31, 23, 39),
+  CARD_HOVER = rgb(39, 29, 50),
+  CARD_HI = rgb(44, 32, 55),
+  BORDER = rgb(47, 36, 57),
+  BORDER_SOFT = rgb(37, 28, 47),
+  TRACK = rgb(31, 23, 39),
   ACCENT = rgb(244, 143, 184),
-  ACCENT_LIGHT = rgb(255, 198, 222),
-  ACCENT_DEEP = rgb(120, 64, 92),
-  ACCENT_SOFT = rgb(52, 33, 47),
-  TEXT = rgb(241, 243, 250),
-  TEXT_DIM = rgb(160, 165, 188),
-  TEXT_MUTED = rgb(108, 113, 138),
-  SUCCESS = rgb(92, 222, 150),
-  DANGER = rgb(247, 106, 126),
+  ACCENT_LIGHT = rgb(255, 179, 209),
+  ACCENT_DEEP = rgb(112, 56, 84),
+  ACCENT_SOFT = rgb(56, 33, 48),
+  TEXT = rgb(244, 244, 245),
+  TEXT_DIM = rgb(161, 161, 170),
+  TEXT_MUTED = rgb(116, 116, 128),
+  SUCCESS = rgb(95, 227, 161),
+  DANGER = rgb(247, 123, 132),
   DANGER_SOFT = rgb(58, 30, 41),
-  WARN = rgb(248, 202, 96),
+  WARN = rgb(255, 197, 99),
 }
 local Z = {
   BACKDROP = 20, BACKDROP_GLOW = 21, AMBIENT = 22,
@@ -186,32 +187,17 @@ local LOGO_RLE = {
   {20,5,1,2},{20,6,4,1},{20,10,2,2},{20,12,1,1},{20,13,1,0},{21,4,5,0},
 }
 
-local PARTICLES = {}
-do
-  for i = 1, 20 do
-    PARTICLES[i] = {
-      ((i * 37 + 13) % 100) / 100,
-      ((i * 53 + 7) % 100) / 100,
-      0.025 + (i % 4) * 0.012,
-      0.7 + (i % 3) * 0.45,
-      i * 1.7,
-      0.025 + (i % 3) * 0.012,
-      1.0 + (i % 3) * 0.45,
-    }
-  end
-end
-
 local AMBIENT = {}
 do
-  for i = 1, 16 do
+  for i = 1, 10 do
     AMBIENT[i] = {
       ((i * 29 + 11) % 101) / 100,
       ((i * 61 + 3) % 103) / 101,
-      0.018 + (i % 3) * 0.010,
-      0.5 + (i % 4) * 0.32,
+      0.010 + (i % 3) * 0.006,
+      0.35 + (i % 4) * 0.22,
       i * 2.1,
-      0.02 + (i % 2) * 0.015,
-      1.0 + (i % 4) * 0.5,
+      0.016 + (i % 2) * 0.012,
+      0.9 + (i % 3) * 0.45,
     }
   end
 end
@@ -248,11 +234,11 @@ local KeyGate = {
 }
 
 local DETECT_AT = 0.42
-local FOUND_END = 1.02
-local LOAD_END = 1.66
-local SPLASH_END = 2.30
+local FOUND_END = 1.35
+local LOAD_END = 2.35
+local SPLASH_END = 3.30
 local UNSUPPORTED_AT = 1.30
-local FADE_DUR = 0.32
+local FADE_DUR = 0.42
 local STATUS_FADE = 0.20
 
 local draw = {
@@ -698,25 +684,20 @@ local function drawLogo(x, y, size, alpha, pulse, clock)
   local cx = x + size * 0.5
   local cy = y + size * 0.5
   local ck = clock or 0
-  local glowR = size * (0.58 + 0.05 * pulse)
+  local breathe = 0.5 + 0.5 * math.sin(ck * 1.7)
 
-  pCircle(cx, cy, glowR + size * 0.18, C.ACCENT_DEEP, Z.BG + 1, 0.30 * alpha, true)
-  pCircle(cx, cy, glowR + size * 0.03, C.ACCENT, Z.ACCENT, (0.48 + 0.34 * pulse) * alpha, false, math.max(1, size * 0.026))
+  pCircle(cx, cy, size * 0.84, C.ACCENT_DEEP, Z.BG + 1, (0.18 + 0.05 * breathe) * alpha, true)
+  pCircle(cx, cy, size * 0.63, C.ACCENT_SOFT, Z.BG + 1, (0.28 + 0.07 * breathe) * alpha, true)
 
-  local p1 = (ck * 0.72) % 1
-  local p2 = (ck * 0.72 + 0.5) % 1
-  pCircle(cx, cy, size * (0.56 + 0.30 * p1), C.ACCENT_LIGHT, Z.ACCENT - 1, (0.44 * (1 - p1)) * alpha, false, math.max(1, size * 0.016))
-  pCircle(cx, cy, size * (0.56 + 0.30 * p2), C.ACCENT_LIGHT, Z.ACCENT - 1, (0.44 * (1 - p2)) * alpha, false, math.max(1, size * 0.016))
+  pCircle(cx, cy, size * (0.67 + 0.012 * breathe), C.ACCENT, Z.ACCENT, (0.24 + 0.14 * breathe) * alpha, false, math.max(1, size * 0.014))
+  pCircle(cx, cy, size * (0.83 + 0.018 * breathe), C.ACCENT, Z.ACCENT, (0.10 + 0.07 * breathe) * alpha, false, math.max(1, size * 0.010))
+  local p1 = (ck * 0.32) % 1
+  pCircle(cx, cy, size * (0.70 + 0.36 * p1), C.ACCENT_LIGHT, Z.ACCENT, (0.20 * (1 - p1) * (1 - p1)) * alpha, false, math.max(1, size * 0.010))
 
-  local orb = ck * 1.6
-  local orbitR = size * (0.58 + 0.03 * pulse)
-  pCircle(cx + math.cos(orb) * orbitR, cy + math.sin(orb) * orbitR, size * 0.027, C.ACCENT_LIGHT, Z.ICON, 0.85 * alpha, true)
-  pCircle(cx - math.cos(orb) * orbitR, cy - math.sin(orb) * orbitR, size * 0.022, C.WHITE, Z.ICON, 0.65 * alpha, true)
+  local r = size * 0.24
+  roundRect(x - 1.2, y - 1.2, size + 2.4, size + 2.4, r + 1.2, mixColor(C.BORDER, C.ACCENT, 0.26 + 0.16 * breathe), Z.CARD, 0.95 * alpha)
+  roundRect(x, y, size, size, r, mixColor(C.CARD, C.CARD_HI, 0.22 + 0.18 * breathe), Z.CARD + 1, alpha)
 
-  local r = size * 0.25
-  roundRect(x - 1.5, y - 1.5, size + 3, size + 3, r + 1.5, mixColor(C.BORDER, C.ACCENT, 0.45 + 0.25 * pulse), Z.CARD, 0.9 * alpha)
-  roundRect(x, y, size, size, r, rgb(16, 17, 27), Z.CARD + 1, alpha)
-  roundRect(x + size * 0.08, y + size * 0.08, size * 0.84, size * 0.84, r * 0.72, mixColor(C.CARD_HI, C.ACCENT_SOFT, pulse * 0.5), Z.BG + 2, 0.55 * alpha)
   local inner = size * 0.76
   local cell = inner / 24
   local x0 = x + (size - inner) * 0.5
@@ -726,28 +707,14 @@ local function drawLogo(x, y, size, alpha, pulse, clock)
     pSquare(x0 + e[2] * cell, y0 + e[1] * cell, e[3] * cell + 0.6, cell + 0.6, LOGO_PALETTE[e[4] + 1], Z.ICON, alpha)
   end
 
-  local tw = 0.5 + 0.5 * math.sin(ck * 5.2)
-  local sx = x + size * 0.83
-  local sy = y + size * 0.15
-  local sr = size * (0.02 + 0.018 * tw)
-  pLine(sx - sr * 1.8, sy, sx + sr * 1.8, sy, C.WHITE, Z.TEXT, math.max(1, size * 0.022), (0.4 + 0.55 * tw) * alpha)
-  pLine(sx, sy - sr * 1.8, sx, sy + sr * 1.8, C.WHITE, Z.TEXT, math.max(1, size * 0.022), (0.4 + 0.55 * tw) * alpha)
-  pCircle(sx, sy, size * (0.035 + 0.03 * tw), C.WHITE, Z.TEXT, (0.35 + 0.55 * tw) * alpha, true)
-end
-
-local function drawParticles(x, y, w, h, s, alpha, clock)
-  local c = clock or 0
-  for i = 1, #PARTICLES do
-    local p = PARTICLES[i]
-    local yy = (p[2] - c * p[3]) % 1
-    if yy < 0 then yy = yy + 1 end
-    local fx = clamp(p[1] + math.sin(c * p[4] + p[5]) * p[6], 0.04, 0.96)
-    local px = x + fx * w
-    local py = y + (0.06 + yy * 0.88) * h
-    local tw = 0.5 + 0.5 * math.sin(c * p[4] * 1.6 + p[5] * 2)
-    local col = (i % 3 == 0) and C.ACCENT_LIGHT or C.ACCENT
-    pCircle(px, py, p[7] * s * (0.8 + 0.3 * tw), col, Z.PARTICLE, (0.10 + 0.24 * tw) * alpha, true)
-  end
+  local tw = 0.5 + 0.5 * math.sin(ck * 2.6 + 0.6)
+  local sx = x + size * 0.82
+  local sy = y + size * 0.16
+  local sr = size * (0.016 + 0.010 * tw)
+  local twA = (0.35 + 0.55 * tw) * alpha
+  pLine(sx - sr * 1.9, sy, sx + sr * 1.9, sy, C.WHITE, Z.TEXT, math.max(1, size * 0.018), twA)
+  pLine(sx, sy - sr * 1.9, sx, sy + sr * 1.9, C.WHITE, Z.TEXT, math.max(1, size * 0.018), twA)
+  pCircle(sx, sy, size * (0.026 + 0.020 * tw), C.ACCENT_LIGHT, Z.TEXT, (0.45 + 0.45 * tw) * alpha, true)
 end
 
 local services = {
@@ -820,13 +787,16 @@ local function renderBackdrop(appear, alphaMul, pulse, clock)
   local s = S.scale
   local vw, vh = S.vw, S.vh
   local a = clamp01(appear) * alphaMul
-  pSquare(0, 0, vw, vh, C.BACKDROP, Z.BACKDROP, 0.80 * a)
-  local cx, cy = S.lx + S.lw * 0.5, S.ly + S.lh * 0.42
-  local base = math.min(vw, vh) * 0.42
   local c = clock or 0
-  local gr = base + 14 * math.sin(c * 1.3)
-  pCircle(cx, cy, gr, C.ACCENT_DEEP, Z.BACKDROP_GLOW, (0.20 + 0.05 * pulse) * a, true)
-  pCircle(cx, cy, gr * 0.62, C.ACCENT_SOFT, Z.BACKDROP_GLOW, 0.38 * a, true)
+  local cx, cy = S.lx + S.lw * 0.5, S.ly + S.lh * 0.46
+  local base = math.min(vw, vh)
+  pSquare(0, 0, vw, vh, C.INK, Z.BACKDROP, 0.86 * a)
+  local breathe = 0.5 + 0.5 * math.sin(c * 1.05)
+
+  pCircle(cx, cy, base * (0.62 + 0.020 * breathe), C.ACCENT_DEEP, Z.BACKDROP_GLOW, (0.055 + 0.015 * pulse) * a, true)
+  pCircle(cx, cy, base * (0.50 + 0.018 * breathe), C.ACCENT_DEEP, Z.BACKDROP_GLOW, (0.065 + 0.015 * pulse) * a, true)
+  pCircle(cx, cy, base * (0.38 + 0.015 * breathe), C.ACCENT_SOFT, Z.BACKDROP_GLOW, (0.10 + 0.03 * pulse) * a, true)
+  pCircle(cx, cy, base * (0.27 + 0.012 * breathe), C.ACCENT_SOFT, Z.BACKDROP_GLOW, (0.14 + 0.04 * pulse) * a, true)
   for i = 1, #AMBIENT do
     local p = AMBIENT[i]
     local yy = (p[2] - c * p[3]) % 1
@@ -834,9 +804,9 @@ local function renderBackdrop(appear, alphaMul, pulse, clock)
     local fx = clamp(p[1] + math.sin(c * p[4] + p[5]) * p[6], 0.02, 0.98)
     local px = fx * vw
     local py = clamp(0.04 + yy * 0.92, 0.02, 0.98) * vh
-    local tw = 0.5 + 0.5 * math.sin(c * p[4] * 1.5 + p[5] * 2)
+    local tw = 0.5 + 0.5 * math.sin(c * p[4] * 1.2 + p[5] * 2)
     local col = (i % 3 == 0) and C.ACCENT_LIGHT or C.ACCENT
-    pCircle(px, py, p[7] * s * (0.7 + 0.4 * tw), col, Z.AMBIENT, (0.10 + 0.20 * tw) * a, true)
+    pCircle(px, py, p[7] * s * (0.8 + 0.3 * tw), col, Z.AMBIENT, (0.05 + 0.12 * tw) * a, true)
   end
 end
 
@@ -1059,26 +1029,26 @@ end
 
 local function drawCard(x, y, w, h, s, alpha, pulse, clock)
   local r = 22 * s
+  local ck = clock or 0
 
-  roundRect(x - 10 * s, y - 6 * s, w + 20 * s, h + 20 * s, r + 8 * s, C.ACCENT_DEEP, Z.GLOW, (0.15 + 0.08 * pulse) * alpha)
-  roundRect(x + 4 * s, y + 15 * s, w, h, r + 3 * s, C.BLACK, Z.SHADOW, 0.42 * alpha)
-  roundRect(x + 1 * s, y + 6 * s, w + 2 * s, h + 2 * s, r + 2 * s, C.BLACK, Z.SHADOW + 1, 0.52 * alpha)
-  local bcol = mixColor(C.BORDER, C.ACCENT, 0.32 + 0.24 * pulse)
-  roundRect(x - 2 * s, y - 2 * s, w + 4 * s, h + 4 * s, r + 2 * s, bcol, Z.BORDER, 0.95 * alpha)
+  roundRect(x - 18 * s, y - 10 * s, w + 36 * s, h + 34 * s, r + 12 * s, C.ACCENT_DEEP, Z.GLOW, (0.10 + 0.05 * pulse) * alpha)
+  roundRect(x - 6 * s, y - 4 * s, w + 12 * s, h + 12 * s, r + 5 * s, C.ACCENT_SOFT, Z.GLOW, (0.18 + 0.06 * pulse) * alpha)
+  roundRect(x + 2 * s, y + 16 * s, w, h, r + 2 * s, C.BLACK, Z.SHADOW, 0.42 * alpha)
+
+  local bcol = mixColor(C.BORDER, C.ACCENT, 0.14 + 0.14 * pulse)
+  roundRect(x - 1.5 * s, y - 1.5 * s, w + 3 * s, h + 3 * s, r + 1.5 * s, bcol, Z.BORDER, 0.95 * alpha)
   roundRect(x, y, w, h, r, C.BG_CARD, Z.BG, alpha)
-  roundRect(x + 2 * s, y + 2 * s, w - 4 * s, 64 * s, r - 2 * s, C.CARD_HI, Z.BG + 1, 0.38 * alpha)
-  roundRect(x + 2 * s, y + h - 34 * s, w - 4 * s, 32 * s, r - 2 * s, C.BG_DEEP, Z.BG + 1, 0.32 * alpha)
-  drawParticles(x, y, w, h, s, alpha, clock)
-  local len, off, th = 18 * s, 11 * s, 1.8 * s
-  local ccol = mixColor(C.ACCENT, C.ACCENT_LIGHT, pulse)
-  local ca = (0.45 + 0.38 * pulse) * alpha
-  drawBracket(x + off, y + off, 1, 1, len, ccol, Z.ACCENT, th, ca)
-  drawBracket(x + w - off, y + off, -1, 1, len, ccol, Z.ACCENT, th, ca)
-  drawBracket(x + off, y + h - off, 1, -1, len, ccol, Z.ACCENT, th, ca)
-  drawBracket(x + w - off, y + h - off, -1, -1, len, ccol, Z.ACCENT, th, ca)
 
-  local streakW = w * (0.26 + 0.06 * math.sin((clock or 0) * 1.4))
-  roundRect(x + (w - streakW) * 0.5, y - 1.5 * s, streakW, 2.4 * s, 1.2 * s, C.ACCENT_LIGHT, Z.ACCENT + 1, 0.55 * alpha)
+  roundRect(x + 1.5 * s, y + 1.5 * s, w - 3 * s, 84 * s, math.max(0, r - 1.5 * s), C.CARD, Z.BG + 1, 0.50 * alpha)
+  roundRect(x + 1.5 * s, y + h - 36 * s, w - 3 * s, 34.5 * s, math.max(0, r - 1.5 * s), mixColor(C.BG_CARD, C.BG, 0.65), Z.BG + 1, 0.55 * alpha)
+
+  roundRect(x + 24 * s, y + 0.8 * s, w - 48 * s, 1.2 * s, 0.6 * s, C.BORDER, Z.BG + 1, 0.85 * alpha)
+  local ph = (ck * 0.17) % 1
+  local sweepW = 132 * s
+  local sweepA = math.sin(ph * math.pi)
+  if sweepA < 0 then sweepA = -sweepA end
+  local sweepX = x + 24 * s + ph * (w - 48 * s - sweepW)
+  roundRect(sweepX, y + 0.4 * s, sweepW, 1.8 * s, 0.9 * s, C.ACCENT_LIGHT, Z.ACCENT, 0.50 * sweepA * alpha)
 end
 
 local function drawCloseX(dy, alpha, hover)
@@ -1132,50 +1102,52 @@ local function renderSplash(alphaMul)
   local s = S.scale
   local x, y, w, h = S.lx, S.ly, S.lw, S.lh
   local st = S.splashT or 0
-  local clock = S.clock
-  local appear = easeOutCubic(clamp01(st / 0.34))
-  local dy = (1 - appear) * 38 * s
+  local clock = S.clock or 0
+  local appear = easeOutCubic(clamp01(st / 0.38))
+  local dy = (1 - appear) * 26 * s
   local alpha = appear * alphaMul
-  local pulse = 0.5 + 0.5 * math.sin(clock * 4.6)
+  local pulse = 0.5 + 0.5 * math.sin(clock * 2.2)
+  local breathe = 0.5 + 0.5 * math.sin(clock * 1.45)
   local bx, by = x, y + dy
 
   drawCard(bx, by, w, h, s, alpha, pulse, clock)
 
   local lic = (KeyGate.enabled == true) and "license: required" or "license: active"
   local licCol = (KeyGate.enabled == true) and C.WARN or C.SUCCESS
-  pCircle(bx + 20 * s, by + 21.5 * s, (2.4 + 0.5 * pulse) * s, licCol, Z.TEXT_DIM + 1, alpha, true)
-  pText(bx + 28 * s, by + 15 * s, lic, 10.5 * s, C.TEXT_MUTED, Z.TEXT_DIM, alpha)
+  pCircle(bx + 25 * s, by + 23.5 * s, (4.8 + 0.6 * breathe) * s, licCol, Z.TEXT_DIM, 0.16 * alpha, true)
+  pCircle(bx + 25 * s, by + 23.5 * s, 2.5 * s, licCol, Z.TEXT_DIM + 1, alpha, true)
+  pText(bx + 34 * s, by + 17 * s, lic, 10.5 * s, C.TEXT_DIM, Z.TEXT_DIM + 1, alpha)
   drawCloseX(dy, alpha, S.hoverClose)
 
-  local logoS = 76 * s
+  local logoS = 64 * s
   local logoX = bx + (w - logoS) * 0.5
-  local logoY = by + 30 * s
-  local logoT = clamp01((st - 0.03) / 0.48)
-  local pop = 0.52 + 0.48 * easeOutBack(logoT)
-  local logoA = easeOutCubic(clamp01((st - 0.03) / 0.26)) * alpha
-  local ls = logoS * pop
+  local logoY = by + 28 * s
+  local logoT = clamp01((st - 0.02) / 0.46)
+  local logoScale = 0.86 + 0.14 * easeOutCubic(logoT)
+  local logoA = easeOutCubic(clamp01((st - 0.02) / 0.30)) * alpha
+  local ls = logoS * logoScale
   drawLogo(logoX + (logoS - ls) * 0.5, logoY + (logoS - ls) * 0.5, ls, logoA, pulse, clock)
 
-  local titleIn = easeOutCubic(clamp01((st - 0.09) / 0.28))
-  local titleDy = (1 - titleIn) * 18 * s
-  pTextCentered(bx + w * 0.5, by + 112 * s + titleDy, "SOLIS", 44 * s, C.TEXT, Z.TEXT, titleIn * alpha, true,
-    mixColor(C.ACCENT_DEEP, C.ACCENT, 0.55 + 0.25 * pulse))
+  local titleIn = easeOutCubic(clamp01((st - 0.08) / 0.30))
+  local titleDy = (1 - titleIn) * 14 * s
+  pTextCentered(bx + w * 0.5, by + 108 * s + titleDy, "SOLIS", 46 * s, C.TEXT, Z.TEXT, titleIn * alpha, true,
+    mixColor(C.ACCENT_DEEP, C.ACCENT, 0.42 + 0.20 * breathe))
   local subIn = easeOutCubic(clamp01((st - 0.15) / 0.28))
-  local subDy = (1 - subIn) * 14 * s
-  pTextCentered(bx + w * 0.5, by + 165 * s + subDy, "multi-game hub  ·  v" .. VERSION, 13.5 * s, C.TEXT_DIM, Z.TEXT, subIn * alpha)
+  local subDy = (1 - subIn) * 10 * s
+  pTextCentered(bx + w * 0.5, by + 160 * s + subDy, "multi-game hub  ·  v" .. VERSION, 13 * s, C.TEXT_DIM, Z.TEXT_DIM, subIn * alpha)
 
-  local divIn = easeOutCubic(clamp01((st - 0.17) / 0.32))
-  local divY = by + 193 * s
+  local divIn = easeOutCubic(clamp01((st - 0.20) / 0.36))
+  local divY = by + 188 * s
   local divA = divIn * alpha
-  local trackW = 232 * s
-  local accentW = math.max(12 * s, (118 + 26 * math.sin(st * 2.6)) * s * (0.30 + 0.70 * divIn))
-  roundRect(bx + (w - trackW) * 0.5, divY, trackW, 3 * s, 1.5 * s, C.ACCENT_DEEP, Z.ACCENT, 0.38 * divA)
-  roundRect(bx + (w - accentW) * 0.5, divY, accentW, 3 * s, 1.5 * s, C.ACCENT, Z.ACCENT + 1, divA)
+  local trackW = 236 * s
+  roundRect(bx + (w - trackW) * 0.5, divY, trackW, 1.4 * s, 0.7 * s, C.BORDER, Z.ACCENT, 0.85 * divA)
+  local accentW = (44 + 52 * divIn) * s
+  roundRect(bx + (w - accentW) * 0.5, divY - 0.3 * s, accentW, 2.0 * s, 1.0 * s, C.ACCENT, Z.ACCENT + 1, divA)
 
-  local badgeIn = easeOutCubic(clamp01((st - 0.22) / 0.28))
-  local badgeW, badgeH = 224 * s, 26 * s
+  local badgeIn = easeOutCubic(clamp01((st - 0.24) / 0.32))
+  local badgeW, badgeH = 230 * s, 28 * s
   local badgeX = bx + (w - badgeW) * 0.5
-  local badgeY = by + 208 * s + (1 - badgeIn) * 12 * s
+  local badgeY = by + 200 * s + (1 - badgeIn) * 10 * s
   local badgeA = badgeIn * alpha
   local badgeText = "SCANNING GAME"
   local badgeCol = C.ACCENT
@@ -1189,65 +1161,92 @@ local function renderSplash(alphaMul)
       badgeCol = C.WARN
     end
   end
-  roundRect(badgeX, badgeY, badgeW, badgeH, badgeH * 0.5, mixColor(C.BORDER, C.ACCENT, 0.30 + 0.25 * pulse), Z.CARD_BORDER, 0.85 * badgeA)
-  roundRect(badgeX + 1.2 * s, badgeY + 1.2 * s, badgeW - 2.4 * s, badgeH - 2.4 * s, (badgeH - 2.4 * s) * 0.5, C.CARD, Z.CARD, badgeA)
-  pCircle(badgeX + 20 * s, badgeY + badgeH * 0.5, (3.0 + 0.9 * pulse) * s, badgeCol, Z.ICON, badgeA, true)
-  pCircle(badgeX + 20 * s, badgeY + badgeH * 0.5, (5.4 + 1.6 * pulse) * s, badgeCol, Z.ICON, 0.28 * badgeA, false, 1.2 * s)
-  pTextCentered(bx + w * 0.5 + 7 * s, badgeY + (badgeH - 10.5 * s) * 0.5 - 1.5 * s, badgeText, 10.5 * s, C.TEXT, Z.TEXT, badgeA)
+  local detFlash = 0
+  if S.detected then
+    detFlash = clamp01(1 - (st - DETECT_AT) / 0.42)
+  end
+  roundRect(badgeX - 2.5 * s, badgeY - 2.5 * s, badgeW + 5 * s, badgeH + 5 * s, badgeH * 0.5 + 2.5 * s, badgeCol, Z.CARD - 1, 0.34 * detFlash * badgeA)
+  roundRect(badgeX, badgeY, badgeW, badgeH, badgeH * 0.5, mixColor(C.BORDER, badgeCol, 0.30 + 0.22 * breathe + 0.22 * detFlash), Z.CARD, 0.95 * badgeA)
+  roundRect(badgeX + 1.2 * s, badgeY + 1.2 * s, badgeW - 2.4 * s, badgeH - 2.4 * s, (badgeH - 2.4 * s) * 0.5, C.CARD, Z.CARD + 1, badgeA)
+  local badgeSize = 10.5 * s
+  local badgePx = math.max(7, math.floor(badgeSize + 0.5))
+  local badgeTextW = #badgeText * badgePx * 0.56
+  local badgeGroupW = 6 * s + 8 * s + badgeTextW
+  local badgeGroupX = bx + (w - badgeGroupW) * 0.5
+  local dotX, dotY = badgeGroupX + 3 * s, badgeY + badgeH * 0.5
+  pCircle(dotX, dotY, (5.6 + 1.6 * breathe) * s, badgeCol, Z.ICON, 0.16 * badgeA, true)
+  pCircle(dotX, dotY, 3.0 * s, badgeCol, Z.ICON, badgeA, true)
+  pText(badgeGroupX + 14 * s, badgeY + (badgeH - badgePx) * 0.5 - 1.5 * s, badgeText, badgeSize, C.TEXT, Z.TEXT, badgeA)
 
-  local pbIn = easeOutCubic(clamp01((st - 0.25) / 0.30))
+  local pbIn = easeOutCubic(clamp01((st - 0.28) / 0.32))
   local pbA = pbIn * alpha
-  local pbDy = (1 - pbIn) * 14 * s
-  local padX = 58 * s
+  local pbDy = (1 - pbIn) * 10 * s
+  local padX = 56 * s
   local barX = bx + padX
   local barW2 = w - 2 * padX
-  local pbY = by + 256 * s + pbDy
-  local pbH = 10 * s
+  local pbY = by + 250 * s + pbDy
+  local pbH = 6 * s
   local progress = clamp01(S.progress or 0)
-  local innerPad = 1.5 * s
+  local innerPad = 1 * s
   local innerW = barW2 - 2 * innerPad
   local innerH = pbH - 2 * innerPad
-  roundRect(barX - 1 * s, pbY - 1 * s, barW2 + 2 * s, pbH + 2 * s, pbH * 0.5 + 1 * s, C.BORDER_SOFT, Z.TRACK - 1, 0.9 * pbA)
+  roundRect(barX - 1 * s, pbY - 1 * s, barW2 + 2 * s, pbH + 2 * s, pbH * 0.5 + 1 * s, C.BORDER, Z.TRACK - 1, 0.70 * pbA)
   roundRect(barX, pbY, barW2, pbH, pbH * 0.5, C.TRACK, Z.TRACK, pbA)
   local fillW = math.max(innerH, innerW * progress)
   local fillOn = (progress > 0.004) and 1 or 0
   local fillA = pbA * fillOn
-  roundRect(barX + innerPad, pbY + innerPad, fillW, innerH, innerH * 0.5, C.ACCENT, Z.FILL, fillA)
-  roundRect(barX + innerPad + 1 * s, pbY + innerPad + 0.8 * s, math.max(innerH * 0.6, fillW - 2 * s), innerH * 0.36, innerH * 0.18, C.ACCENT_LIGHT, Z.SHIMMER, 0.35 * fillA)
-  local shimmerW = 46 * s
-  local shimmerX = barX + innerPad
-  local shimmerAlpha = 0
-  local sw = innerH
-  if fillW > innerH + 4 * s then
-    local phase = (st * 0.9) % 1.6
-    local u = clamp01((phase - 0.2) / 1.2)
-    sw = math.max(innerH, math.min(shimmerW, fillW - 2 * s))
-    shimmerX = barX + innerPad + u * math.max(0, fillW - sw)
-    shimmerAlpha = 0.38 * fillA
-  end
-  roundRect(shimmerX, pbY + innerPad, sw, innerH, innerH * 0.5, C.ACCENT_LIGHT, Z.SHIMMER, shimmerAlpha)
-  local hx = barX + innerPad + math.min(fillW, innerW)
+  local fillX = barX + innerPad
+  local fillY = pbY + innerPad
+  roundRect(fillX - 1 * s, fillY - 1 * s, fillW + 2 * s, innerH + 2 * s, (innerH + 2 * s) * 0.5, C.ACCENT_DEEP, Z.TRACK, 0.35 * fillA)
+  roundRect(fillX, fillY, fillW, innerH, innerH * 0.5, C.ACCENT, Z.FILL, fillA)
+  local tipW = math.min(fillW, 78 * s)
+  roundRect(fillX + fillW - tipW, fillY, tipW, innerH, innerH * 0.5, C.ACCENT_LIGHT, Z.FILL, 0.36 * fillA)
+  local shineW = 46 * s
+  local phase = (st % 1.5) / 1.5
+  local su = clamp01((phase - 0.12) / 0.76)
+  local shineFade = math.sin(su * math.pi)
+  if shineFade < 0 then shineFade = -shineFade end
+  local shineMax = math.max(0, fillW - shineW - 2 * s)
+  local shineX = fillX + 1 * s + su * shineMax
+  local shineVis = math.min(shineW, math.max(innerH, fillW - 2 * s))
+  roundRect(shineX, fillY, shineVis, innerH, innerH * 0.5, C.WHITE, Z.SHIMMER, 0.38 * shineFade * fillA)
+  local hx = fillX + math.min(fillW, innerW)
   local hy = pbY + pbH * 0.5
-  pCircle(hx, hy, (5.2 + 1.1 * pulse) * s, C.WHITE, Z.SHIMMER + 1, fillA, true)
-  pCircle(hx, hy, (8.8 + 2.4 * pulse) * s, C.ACCENT_LIGHT, Z.SHIMMER, (0.32 * (1 - 0.4 * pulse)) * fillA, false, 1.4 * s)
+  pCircle(hx, hy, (5.6 + 1.0 * pulse) * s, C.ACCENT_LIGHT, Z.SHIMMER, 0.16 * fillA, true)
+  pCircle(hx, hy, 2.2 * s, C.WHITE, Z.SHIMMER + 1, 0.85 * fillA, true)
 
-  local rowIn = easeOutCubic(clamp01((st - 0.28) / 0.30))
+  local rowIn = easeOutCubic(clamp01((st - 0.32) / 0.32))
   local rowA = rowIn * alpha
-  local rowY = by + 280 * s + (1 - rowIn) * 12 * s
+  local rowY = by + 264 * s + (1 - rowIn) * 10 * s
   local anim = easeOutCubic(clamp01(S.statusAnim or 1))
   local lineSize = 13.5 * s
   local prevAnim = 1 - anim
   local prevStr = (anim < 1) and (S.statusPrev or "") or ""
-  pText(barX, rowY - anim * 6 * s + 1 * s, prevStr, lineSize, C.TEXT_DIM, Z.TEXT, rowA * prevAnim)
-  pText(barX, rowY + (1 - anim) * 6 * s, S.status or "Detecting game…", lineSize, C.TEXT, Z.TEXT, rowA * anim)
+  pText(barX, rowY - anim * 5 * s, prevStr, lineSize, C.TEXT_DIM, Z.TEXT_DIM, rowA * prevAnim)
+  pText(barX, rowY + (1 - anim) * 5 * s, S.status or "Detecting game…", lineSize, C.TEXT, Z.TEXT, rowA * anim)
   local pct = tostring(math.floor(progress * 100 + 0.5)) .. "%"
-  pTextRight(barX + barW2, rowY + (1 - anim) * 6 * s, pct, lineSize, C.ACCENT, Z.TEXT, rowA * anim)
+  pTextRight(barX + barW2, rowY + (1 - anim) * 5 * s, pct, lineSize, C.ACCENT, Z.TEXT, rowA * anim)
 
-  local hintIn = easeOutCubic(clamp01((st - 0.34) / 0.34))
-  local hintPulse = 0.70 + 0.30 * math.sin(st * 2.8)
-  pTextCentered(bx + w * 0.5, by + 328 * s, "click or press SPACE to skip", 10.5 * s, C.TEXT_MUTED, Z.TEXT_DIM, alpha * hintIn * hintPulse)
-  local footIn = easeOutCubic(clamp01((st - 0.30) / 0.34))
-  pTextCentered(bx + w * 0.5, by + h - 32 * s, "Solis Loader v" .. VERSION .. "  ·  RightShift closes", 10.5 * s, C.TEXT_MUTED, Z.TEXT_DIM, alpha * footIn)
+  local hintIn = easeOutCubic(clamp01((st - 0.62) / 0.36))
+  local hintPulse = 0.68 + 0.32 * (0.5 + 0.5 * math.sin(st * 2.1))
+  pTextCentered(bx + w * 0.5, by + 304 * s, "click or press SPACE to skip", 10.5 * s, C.TEXT_MUTED, Z.TEXT_DIM, alpha * hintIn * hintPulse)
+
+  local sepIn = easeOutCubic(clamp01((st - 0.72) / 0.34))
+  local sepA = sepIn * alpha
+  local sepY = by + 336 * s
+  local sepX0 = bx + 56 * s
+  local sepSpan = w - 112 * s
+  pLine(sepX0, sepY, sepX0 + sepSpan * 0.26, sepY, C.BORDER, Z.TEXT_DIM, 1 * s, 0.55 * sepA)
+  pLine(sepX0 + sepSpan * 0.26, sepY, sepX0 + sepSpan * 0.42, sepY, C.BORDER, Z.TEXT_DIM, 1 * s, 0.85 * sepA)
+  pLine(sepX0 + sepSpan * 0.42, sepY, sepX0 + sepSpan * 0.58, sepY, C.ACCENT, Z.TEXT_DIM, 1 * s, 0.75 * sepA)
+  pLine(sepX0 + sepSpan * 0.58, sepY, sepX0 + sepSpan * 0.74, sepY, C.BORDER, Z.TEXT_DIM, 1 * s, 0.85 * sepA)
+  pLine(sepX0 + sepSpan * 0.74, sepY, sepX0 + sepSpan, sepY, C.BORDER, Z.TEXT_DIM, 1 * s, 0.55 * sepA)
+  local linksIn = easeOutCubic(clamp01((st - 0.78) / 0.36))
+  local linksDy = (1 - linksIn) * 6 * s
+  pTextCentered(bx + w * 0.5, by + 348 * s + linksDy, "solishub.xyz · discord.gg/kH4M6N4A96", 11.5 * s, C.ACCENT, Z.TEXT, linksIn * alpha)
+  local metaIn = easeOutCubic(clamp01((st - 0.86) / 0.34))
+  local metaDy = (1 - metaIn) * 6 * s
+  pTextCentered(bx + w * 0.5, by + 374 * s + metaDy, "Solis Loader v" .. VERSION .. "  ·  RightShift closes", 10.5 * s, C.TEXT_MUTED, Z.TEXT_DIM, metaIn * alpha)
 end
 
 local function renderUnsupported(alphaMul)
@@ -1629,11 +1628,11 @@ local function appendKeyChar(ch)
 end
 
 local function splashProgress(t, detected, gameId)
-  if not detected then return lerp(0, 0.22, easeOutCubic(clamp01(t / DETECT_AT))) end
-  if gameId == nil then return lerp(0.22, 0.55, clamp01((t - DETECT_AT) / (UNSUPPORTED_AT - DETECT_AT))) end
-  if t < FOUND_END then return lerp(0.22, 0.58, clamp01((t - DETECT_AT) / (FOUND_END - DETECT_AT))) end
-  if t < LOAD_END then return lerp(0.58, 0.88, clamp01((t - FOUND_END) / (LOAD_END - FOUND_END))) end
-  return lerp(0.88, 1.0, easeOutCubic(clamp01((t - LOAD_END) / (SPLASH_END - LOAD_END))))
+  if not detected then return lerp(0, 0.18, easeOutCubic(clamp01(t / DETECT_AT))) end
+  if gameId == nil then return lerp(0.18, 0.55, easeInOutCubic(clamp01((t - DETECT_AT) / (UNSUPPORTED_AT - DETECT_AT)))) end
+  if t < FOUND_END then return lerp(0.18, 0.52, easeInOutCubic(clamp01((t - DETECT_AT) / (FOUND_END - DETECT_AT)))) end
+  if t < LOAD_END then return lerp(0.52, 0.86, easeInOutCubic(clamp01((t - FOUND_END) / (LOAD_END - FOUND_END)))) end
+  return lerp(0.86, 1.0, easeOutCubic(clamp01((t - LOAD_END) / (SPLASH_END - LOAD_END))))
 end
 
 local function splashStatus(t, detected, gameId)
