@@ -556,10 +556,10 @@ local function probeDraw()
           end
         end
       end
-      if directVerified then
-        mode = "direct"
-      elseif srpVerified then
+      if srpVerified then
         mode = "setrp"
+      elseif directVerified then
+        mode = "direct"
       elseif okD and srpOk then
         mode = "both"
       elseif srpOk then
