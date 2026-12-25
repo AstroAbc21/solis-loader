@@ -304,6 +304,7 @@ local LOADER_EXEC_ALIASES = {
   loadstring = { "loadstring" },
   load = { "load" },
   Drawing = { "Drawing", "drawing" },
+  identifyexecutor = { "identifyexecutor", "getexecutorname", "get_executor_name" },
 }
 local function loaderGenv()
   local fn = nil
@@ -931,24 +932,27 @@ local function roundRect(x, y, w, h, r, color, z, alpha)
     pSquare(x, y, w, h, color, z, alpha)
     return
   end
+
+  local semi = (alpha or 0) > 0.001 and (alpha or 0) < 0.999
+  local ov = math.min(semi and 0.75 or 1.5, r * 0.5)
   if r * 2 >= h and w >= h then
-    pSquare(x + r, y, w - 2 * r, h, color, z, alpha)
+    pSquare(x + r - ov, y, w - 2 * r + 2 * ov, h, color, z, alpha)
     pCircle(x + r, y + r, r, color, z, alpha, true)
     pCircle(x + w - r, y + r, r, color, z, alpha, true)
     return
   end
-  if (alpha or 0) > 0.001 and (alpha or 0) < 0.999 then
+  if semi then
 
-    pSquare(x, y + r, r, h - 2 * r, color, z, alpha)
-    pSquare(x + w - r, y + r, r, h - 2 * r, color, z, alpha)
-    pSquare(x + r, y, w - 2 * r, r, color, z, alpha)
-    pSquare(x + r, y + h - r, w - 2 * r, r, color, z, alpha)
-    pSquare(x + r, y + r, w - 2 * r, h - 2 * r, color, z, alpha)
+    pSquare(x, y + r - ov, r + ov, h - 2 * r + 2 * ov, color, z, alpha)
+    pSquare(x + w - r - ov, y + r - ov, r + ov, h - 2 * r + 2 * ov, color, z, alpha)
+    pSquare(x + r - ov, y, w - 2 * r + 2 * ov, r + ov, color, z, alpha)
+    pSquare(x + r - ov, y + h - r - ov, w - 2 * r + 2 * ov, r + ov, color, z, alpha)
+    pSquare(x + r - ov, y + r - ov, w - 2 * r + 2 * ov, h - 2 * r + 2 * ov, color, z, alpha)
   else
 
-    pSquare(x, y + r, w, h - 2 * r, color, z, alpha)
-    pSquare(x + r, y, w - 2 * r, r, color, z, alpha)
-    pSquare(x + r, y + h - r, w - 2 * r, r, color, z, alpha)
+    pSquare(x, y + r - ov, w, h - 2 * r + 2 * ov, color, z, alpha)
+    pSquare(x + r - ov, y, w - 2 * r + 2 * ov, r + ov, color, z, alpha)
+    pSquare(x + r - ov, y + h - r - ov, w - 2 * r + 2 * ov, r + ov, color, z, alpha)
   end
   pCircle(x + r, y + r, r, color, z, alpha, true)
   pCircle(x + w - r, y + r, r, color, z, alpha, true)
@@ -1909,6 +1913,61 @@ local function renderError(alphaMul)
   pTextCentered(bx + w * 0.5, by + h - 28 * s, "Solis Loader v" .. VERSION .. "  ·  Esc closes", 10.5 * s, C.TEXT_MUTED, Z.TEXT_DIM, alpha)
 end
 
+local COMPAT_LIMITED = {
+  "xeno", "solara", "delta", "codex", "cryptic", "arceus", "fluxus",
+  "vega", "hydrogen", "tomato", "jjsploit", "trigon", "ronix",
+  "macsploit", "opiumware",
+}
+local function compatWarningText()
+  if S.compatChecked then return S.compatWarn end
+  S.compatChecked = true
+  local name = nil
+  local idf = loaderExecFn("identifyexecutor", identifyexecutor)
+  if type(idf) == "function" then
+    local ok, v = pcall(idf)
+    if ok and type(v) == "string" and #v > 0 then name = v end
+  end
+  S.executorName = name
+  if name ~= nil then
+    local low = string.lower(name)
+    for i = 1, #COMPAT_LIMITED do
+      if string.find(low, COMPAT_LIMITED[i], 1, true) ~= nil then
+        S.compatWarn = string.upper(name) .. "  -  some features may be limited"
+        break
+      end
+    end
+  end
+  return S.compatWarn
+end
+
+local function drawCompatNotice(alpha)
+  local msg = compatWarningText()
+  if msg == nil or msg == "" then return end
+  local s = S.scale
+  local cr = S.rects.close
+  local availMax = (cr.x - 10 * s) - 22 * s
+  if availMax < 90 * s then return end
+  local fs = 10.5 * s
+  local inside = 26 * s
+  local w = math.min(textWidth(msg, fs) + inside + 14 * s, availMax)
+  local h = 28 * s
+  local x = cr.x - 10 * s - w
+  if x < 22 * s then x = 22 * s end
+  local y = cr.y + (cr.h - h) * 0.5
+  roundRect(x, y, w, h, h * 0.5, C.WARN, Z.CLOSE, 0.9 * alpha)
+  roundRect(x + 1 * s, y + 1 * s, w - 2 * s, h - 2 * s, h * 0.5 - 1 * s, mixColor(C.CARD, C.WARN, 0.16), Z.CLOSE + 1, 0.95 * alpha)
+  pCircle(x + 14 * s, y + h * 0.5, 4.8 * s, C.WARN, Z.CLOSE + 2, 0.22 * alpha, true)
+  pCircle(x + 14 * s, y + h * 0.5, 2.2 * s, C.WARN, Z.CLOSE + 2, alpha, true)
+  local avail = w - inside - 14 * s
+  local label = msg
+  if textWidth(label, fs) > avail then
+    local cut = #label
+    while cut > 14 and textWidth(string.sub(label, 1, cut), fs) > avail - 10 do cut -= 2 end
+    label = string.sub(label, 1, cut) .. ".."
+  end
+  pText(x + inside + 2 * s, y + (h - fs) * 0.5 - 1.5 * s, label, fs, C.WARN, Z.CLOSE + 3, alpha)
+end
+
 local function renderFrame()
   if not S.running and S.mode ~= "error" then return end
   if not draw.ok then return end
@@ -1938,6 +1997,7 @@ local function renderFrame()
   elseif screen == "error" then
     renderError(alphaMul)
   end
+  drawCompatNotice(alphaMul)
   hideUnused()
 end
 
