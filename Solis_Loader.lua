@@ -260,6 +260,7 @@ local KeyGate = {
 
 local ONBOARDING_FILE = "Solis_onboarding.json"
 local DISCORD_INVITE = "https://discord.gg/kH4M6N4A96"
+local DISCORD_DEEPLINK = "discord://-/invite/kH4M6N4A96"
 local TERMS_URL = "solishub.xyz/terms"
 
 local TOS_VERSION = "1"
@@ -278,6 +279,7 @@ local draw = {
   textSizeProp = "TextSize",
   textBoundsOk = false,
   imageOk = false,
+  isXeno = false,
   assets = {},
   bytes = {},
   pool = { Square = {}, Circle = {}, Line = {}, Text = {}, Image = {} },
@@ -392,6 +394,24 @@ local function loaderExecFn(name, bare)
   return nil
 end
 
+local function loaderIsXeno()
+  local idf = loaderExecFn("identifyexecutor", identifyexecutor)
+  if type(idf) == "function" then
+    local ok, name = pcall(idf)
+    if ok and name ~= nil and string.find(string.lower(tostring(name)), "xeno", 1, true) ~= nil then
+      return true
+    end
+  end
+  local g = loaderGenv()
+  if g ~= nil then
+    local okX, x = pcall(function() return g.Xeno end)
+    if okX and x ~= nil then return true end
+  end
+  local okB, bx = pcall(function() return Xeno end)
+  if okB and bx ~= nil then return true end
+  return false
+end
+
 local function removeRaw(o)
   if o == nil then return end
 
@@ -501,46 +521,37 @@ local function probeDraw()
     removeRaw(probeI)
   end
 
+  draw.isXeno = loaderIsXeno()
   for _, kind in ipairs({ "Square", "Circle", "Line", "Text", "Image" }) do
-    local mode = if setRenderPropFn ~= nil then "setrp" else "direct"
+    local mode = "none"
     local okK, probeZ = pcall(newDrawingRaw, DrawingLib, kind)
     if okK and probeZ ~= nil then
       local want = 37 + Z_OFFSET
-      local setrpOk = false
+      local okD = pcall(setFieldStrict, probeZ, "ZIndex", want)
+      local okR, rv = pcall(indexKey, probeZ, "ZIndex")
+      local directVerified = okD and okR and rv == want
+      local srpOk, srpVerified = false, false
       if setRenderPropFn ~= nil then
-        setrpOk = pcall(setRenderPropertyZ, probeZ, want)
-        if setrpOk then
+        srpOk = pcall(setRenderPropertyZ, probeZ, want)
+        if srpOk then
           if getRenderPropFn ~= nil then
             local okG, gv = pcall(getRenderPropFn, probeZ, "ZIndex")
-            setrpOk = okG and gv == want
+            srpVerified = okG and gv == want
           else
-
-            local okD, dv = pcall(indexKey, probeZ, "ZIndex")
-            if okD and dv ~= nil then
-              setrpOk = dv == want
-            else
-              local okW = pcall(setFieldStrict, probeZ, "ZIndex", want)
-              if okW then
-                local okR, rv = pcall(indexKey, probeZ, "ZIndex")
-                if okR and rv == want then mode = "direct"; setrpOk = false end
-              end
-            end
+            srpVerified = not okD
           end
         end
       end
-      if setrpOk then
+      if srpVerified then
         mode = "setrp"
-      elseif mode ~= "direct" then
-        local okD = pcall(setFieldStrict, probeZ, "ZIndex", want)
-        if okD then
-          local okR, rv = pcall(indexKey, probeZ, "ZIndex")
-          if okR and rv == want then mode = "direct"
-          elseif setRenderPropFn ~= nil then mode = "setrp" else mode = "direct" end
-        elseif setRenderPropFn ~= nil then
-          mode = "setrp"
-        else
-          mode = "none"
-        end
+      elseif directVerified then
+        mode = "direct"
+      elseif okD and srpOk then
+        mode = "both"
+      elseif srpOk then
+        mode = "setrp"
+      elseif okD then
+        mode = "direct"
       end
       removeRaw(probeZ)
     end
@@ -593,7 +604,19 @@ local function safeSet(o, kind, key, value)
   end
   if mappedKey == "ZIndex" then
     local mode = (draw.zMode and draw.zMode[kind]) or (if setRenderPropFn ~= nil then "setrp" else "direct")
-    if mode == "setrp" then
+    if mode == "none" then
+      return
+    elseif mode == "both" then
+      local okD = pcall(setFieldStrict, o, "ZIndex", value)
+      local okS = setRenderPropFn ~= nil and pcall(setRenderPropertyZ, o, value)
+      if okD or okS then
+        cache[mappedKey] = value
+        draw.writes += 1
+      else
+        badK[mappedKey] = true
+      end
+      return
+    elseif mode == "setrp" then
       if setRenderPropFn ~= nil then
         local ok2 = pcall(setRenderPropertyZ, o, value)
         if ok2 then
@@ -605,8 +628,6 @@ local function safeSet(o, kind, key, value)
         return
       end
       mode = "direct"
-    elseif mode == "none" then
-      return
     end
     local ok = pcall(setFieldStrict, o, "ZIndex", value)
     if ok then
@@ -892,6 +913,8 @@ local function imageSource(kind)
 end
 
 local function imageAvailable(kind)
+
+  if draw.isXeno then return false end
   if not draw.imageOk then return false end
   local props = draw.imageProps or {}
   if (props.Image or props.DataURL) and imageSource(kind) ~= nil then return true end
@@ -925,8 +948,13 @@ local function pImage(x, y, w, h, kind, z, alpha)
   return o
 end
 
-local function roundRect(x, y, w, h, r, color, z, alpha)
+local function roundRect(x, y, w, h, r, color, z, alpha, bg)
   if w <= 0 or h <= 0 then return end
+
+  if alpha ~= nil and alpha > 0.001 and alpha < 0.999 then
+    color = mixColor(bg or C.BACKDROP, color, alpha)
+    alpha = 1
+  end
   r = math.min(r or 0, w * 0.5, h * 0.5)
   if r <= 0.5 then
     pSquare(x, y, w, h, color, z, alpha)
@@ -960,10 +988,10 @@ local function roundRect(x, y, w, h, r, color, z, alpha)
   pCircle(x + w - r, y + h - r, r, color, z, alpha, true)
 end
 
-local function borderRect(x, y, w, h, r, border, fill, z, alphaBorder, alphaFill, bw)
+local function borderRect(x, y, w, h, r, border, fill, z, alphaBorder, alphaFill, bw, bg)
   bw = bw or 1
-  roundRect(x, y, w, h, r, border, z, alphaBorder)
-  roundRect(x + bw, y + bw, w - bw * 2, h - bw * 2, math.max(0, r - bw), fill, z + 1, alphaFill)
+  roundRect(x, y, w, h, r, border, z, alphaBorder, bg)
+  roundRect(x + bw, y + bw, w - bw * 2, h - bw * 2, math.max(0, r - bw), fill, z + 1, alphaFill, bg)
 end
 
 local function drawBracket(x, y, dx, dy, len, color, z, thickness, alpha)
@@ -1345,29 +1373,19 @@ local function drawCloseX(dy, alpha, hover)
 end
 
 local function drawGameIcon(id, cx, cy, s, color, z, alpha)
-  local function L(ax, ay, bx, by, th)
-    pLine(cx + ax * s, cy + ay * s, cx + bx * s, cy + by * s, color, z, (th or 1.5) * s, alpha)
+  if id == "scanning" then
+    local r = 7 * s
+    pCircle(cx - 1.5 * s, cy - 1.5 * s, r, color, z, alpha, false, 1.8 * s)
+    pLine(cx + 4 * s, cy + 4 * s, cx + 10 * s, cy + 10 * s, color, z, 2.0 * s, alpha)
+    return
   end
-
-  pCircle(cx, cy, 10 * s, color, z, alpha, false, 1.4 * s)
-  pCircle(cx, cy, 1.8 * s, color, z, alpha, true)
-  if id == "supes" then
-    L(2.5, -6.5, -2.5, 0.5); L(-2.5, 0.5, 1.5, 0.5)
-    L(1.5, 0.5, -1.5, 6.5); L(-1.5, 6.5, 3, 0); L(3, 0, 0, 0)
-  elseif id == "helmetcam" then
-    L(-11.5, 0, -8, 0); L(8, 0, 11.5, 0); L(0, -11.5, 0, -8); L(0, 8, 0, 11.5)
-    L(4.5, -4.5, 7.5, -7.5)
-  elseif id == "dropzone" then
-    L(-4.5, 0, -2, 0); L(2, 0, 4.5, 0); L(0, -4.5, 0, -2); L(0, 2, 0, 4.5)
-    L(3.5, -3.5, 5.5, -5.5)
-  elseif id == "unsupported" then
-    L(0, -4.5, 0, 1.5); L(-5.2, 4.2, 5.2, 4.2); L(0, -7.5, 0, -7.0)
-    L(-6.5, -4.5, -7.2, -6.0); L(6.5, -4.5, 7.2, -6.0)
-  else
-
-    L(-4.5, 4.5, -3, 3); L(-6.5, 0, -4, 0); L(0, -6.5, 0, -4)
-    L(4.5, 4.5, 3, 3); L(-1.5, 6.5, 1.5, 6.5)
+  local glyph = "?"
+  if id == "supes" then glyph = "S"
+  elseif id == "helmetcam" then glyph = "HC"
+  elseif id == "dropzone" then glyph = "DZ"
   end
+  local fs = (if #glyph >= 2 then 12.5 else 16) * s
+  pTextCentered(cx, cy - fs * 0.62, glyph, fs, color, z, alpha)
 end
 
 local function drawButton(rect, dy, label, primary, hover, s, alpha)
@@ -1511,7 +1529,7 @@ local function renderSplash(alphaMul)
   local fillA = pbA * fillOn
   roundRect(barX, pbY, fillW, pbH, pbH * 0.5, C.ACCENT, Z.FILL, fillA)
   local tipW = math.min(fillW, 60 * s)
-  roundRect(barX + fillW - tipW, pbY, tipW, pbH, pbH * 0.5, C.ACCENT_LIGHT, Z.FILL, 0.55 * fillA)
+  roundRect(barX + fillW - tipW, pbY, tipW, pbH, pbH * 0.5, C.ACCENT_LIGHT, Z.FILL, 0.55 * fillA, C.ACCENT)
   local shineW = 40 * s
   local phase = (st % 1.4) / 1.4
   local su = clamp01((phase - 0.15) / 0.70)
@@ -1520,7 +1538,7 @@ local function renderSplash(alphaMul)
   local shineMax = math.max(0, fillW - shineW)
   local shineX = barX + su * shineMax
   local shineVis = math.min(shineW, math.max(pbH, fillW))
-  roundRect(shineX, pbY, shineVis, pbH, pbH * 0.5, C.WHITE, Z.SHIMMER, 0.30 * shineFade * fillA)
+  roundRect(shineX, pbY, shineVis, pbH, pbH * 0.5, C.WHITE, Z.SHIMMER, 0.30 * shineFade * fillA, C.ACCENT)
   local hx = barX + barW2 * progress
   local hy = pbY + pbH * 0.5
   pCircle(hx, hy, (5.8 + 0.8 * pulse) * s, C.ACCENT_LIGHT, Z.SHIMMER, 0.20 * fillA, true)
@@ -1756,9 +1774,9 @@ local function renderOnboarding(alphaMul)
     discIcon = pImage(dtx, dty, dTile, dTile, "discord", Z.CARD + 6, discRowA)
   end
   if discIcon == nil then
-    pCircle(dtx + dTile * 0.5, dty + dTile * 0.5 - 1 * s, 10 * s, C.WHITE, Z.CARD + 5, discRowA, false, 2 * s)
-    pCircle(dtx + dTile * 0.5 - 4 * s, dty + dTile * 0.5 - 1 * s, 1.8 * s, C.WHITE, Z.CARD + 5, discRowA, true)
-    pCircle(dtx + dTile * 0.5 + 4 * s, dty + dTile * 0.5 - 1 * s, 1.8 * s, C.WHITE, Z.CARD + 5, discRowA, true)
+
+    local dfs = 23 * s
+    pTextCentered(dtx + dTile * 0.5, dty + (dTile - dfs) * 0.5 - 1.5 * s, "D", dfs, C.WHITE, Z.CARD + 5, discRowA)
   end
   pText(dx + 73 * s, dy2 + 15 * s, "Join the SOLIS Discord", 14 * s, C.TEXT, Z.TEXT, discRowA)
   pText(dx + 73 * s, dy2 + 38 * s, "discord.gg/kH4M6N4A96  -  updates, support and keys", 10.5 * s, C.TEXT_DIM, Z.TEXT_DIM, discRowA)
@@ -2422,7 +2440,45 @@ local function toggleOnboardingTos()
   end
 end
 
+local function openExternalUrl(url)
+  if type(url) ~= "string" or #url == 0 then return false end
+  local names = { "openurl", "openbrowser", "open_url", "OpenUrl", "launchurl", "openlink" }
+  for i = 1, #names do
+    local v = loaderEnvLookup(names[i])
+    if type(v) == "function" then
+      local ok, ret = pcall(v, url)
+      if ok and ret ~= false then return true end
+    end
+  end
+  local okSvc, svc = pcall(getService, "LinkingService")
+  if okSvc and svc ~= nil then
+    local okCall, ret = pcall(function()
+      local fn = svc.OpenUrl
+      if type(fn) ~= "function" then return false end
+      return fn(svc, url)
+    end)
+    if okCall and ret ~= false then return true end
+  end
+  local okGui, gui = pcall(getService, "GuiService")
+  if okGui and gui ~= nil then
+    local okCall, ret = pcall(function()
+      local fn = gui.OpenBrowserWindow
+      if type(fn) ~= "function" then return false end
+      return fn(gui, url)
+    end)
+    if okCall and ret ~= false then return true end
+  end
+  local okOs, oslib = pcall(function() return os end)
+  if okOs and type(oslib) == "table" and type(oslib.execute) == "function" then
+    local esc = string.gsub(url, '"', '\\"')
+    local okExec = pcall(oslib.execute, 'start "" "' .. esc .. '"')
+    if okExec then return true end
+  end
+  return false
+end
+
 local function copyDiscordInvite()
+  local opened = openExternalUrl(DISCORD_DEEPLINK)
   local sc = loaderExecFn("setclipboard", setclipboard)
   local copied = false
   if type(sc) == "function" then
@@ -2430,7 +2486,9 @@ local function copyDiscordInvite()
     copied = okC and ret ~= false
   end
   S.obDiscord = true
-  if copied then
+  if opened then
+    setObStatus("Opening Discord  -  join the SOLIS server", "ok")
+  elseif copied then
     setObStatus("Discord invite copied  -  paste it in your browser to join", "ok")
   else
     setObStatus("Join the community: " .. DISCORD_INVITE, "dim")
