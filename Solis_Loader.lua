@@ -127,12 +127,26 @@ local function mixColor(a, b, t)
   end
   return { R = r, G = g, B = bl }
 end
+local v2Cache, v2Count = {}, 0
 local function v2(x, y)
+  x = tonumber(x) or 0
+  y = tonumber(y) or 0
+
+  local xi = math.floor(x * 256 + 0.5)
+  local yi = math.floor(y * 256 + 0.5)
+  local key = (xi + 4194304) * 8388608 + (yi + 4194304)
+  local cached = v2Cache[key]
+  if cached ~= nil then return cached end
+  local v = nil
   if Vector2Lib ~= nil and type(Vector2Lib.new) == "function" then
-    local ok, v = pcall(Vector2Lib.new, x, y)
-    if ok and v ~= nil then return v end
+    local ok, r = pcall(Vector2Lib.new, x, y)
+    if ok and r ~= nil then v = r end
   end
-  return { X = x, Y = y }
+  if v == nil then v = { X = x, Y = y } end
+  v2Count += 1
+  if v2Count > 16000 then v2Cache = {}; v2Count = 0 end
+  v2Cache[key] = v
+  return v
 end
 
 local C = {
@@ -542,10 +556,10 @@ local function probeDraw()
           end
         end
       end
-      if srpVerified then
-        mode = "setrp"
-      elseif directVerified then
+      if directVerified then
         mode = "direct"
+      elseif srpVerified then
+        mode = "setrp"
       elseif okD and srpOk then
         mode = "both"
       elseif srpOk then
@@ -914,11 +928,10 @@ end
 
 local function imageAvailable(kind)
 
-  if draw.isXeno then return false end
   if not draw.imageOk then return false end
   local props = draw.imageProps or {}
-  if (props.Image or props.DataURL) and imageSource(kind) ~= nil then return true end
   if props.Data and imageBytes(kind) ~= nil then return true end
+  if (props.Image or props.DataURL) and imageSource(kind) ~= nil then return true end
   return false
 end
 
@@ -928,9 +941,10 @@ local function pImage(x, y, w, h, kind, z, alpha)
   if w <= 0 or h <= 0 then return nil end
   local props = draw.imageProps or {}
   local bytes = imageBytes(kind)
-  local src = imageSource(kind)
-  local useUrl = (props.Image or props.DataURL) and src ~= nil and #src > 0
   local useBytes = props.Data and bytes ~= nil and #bytes > 0
+  local src = nil
+  if not (draw.isXeno and useBytes) then src = imageSource(kind) end
+  local useUrl = (props.Image or props.DataURL) and src ~= nil and #src > 0
   if not useUrl and not useBytes then return nil end
   local o = nextObj("Image")
   if o == nil then return nil end
@@ -1497,12 +1511,10 @@ local function renderSplash(alphaMul)
   local artX, artY = tx + (tile - artSize) * 0.5, ty + (tile - artSize) * 0.5
   if gameId ~= nil then
     local iconObj = nil
+
+    drawGameIcon(gameId, artX + artSize * 0.5, artY + artSize * 0.5, 1.25 * s, C.ACCENT_LIGHT, Z.ICON + 1, cardA)
     if imageAvailable(gameId) then
       iconObj = pImage(artX, artY, artSize, artSize, gameId, Z.TEXT_DIM + 1, cardA)
-    end
-    if iconObj == nil then
-
-      drawGameIcon(gameId, artX + artSize * 0.5, artY + artSize * 0.5, 1.25 * s, C.ACCENT_LIGHT, Z.ICON + 1, cardA)
     end
   else
     drawGameIcon(iconId, artX + artSize * 0.5, artY + artSize * 0.5, 1.45 * s, C.ACCENT_LIGHT, Z.ICON + 1, cardA)
@@ -1628,12 +1640,10 @@ local function renderUnsupported(alphaMul)
     local gX, gY = cx + cw - 14 * s - gTile, cy + 12 * s
     roundRect(gX - 1 * s, gY - 1 * s, gTile + 2 * s, gTile + 2 * s, 11 * s, hover and C.ACCENT or C.BORDER_SOFT, Z.CARD + 2, alpha)
     roundRect(gX, gY, gTile, gTile, 10 * s, C.BG, Z.CARD + 3, alpha)
-    local iconObj = nil
+
+    drawGameIcon(g.id, gX + gTile * 0.5, gY + gTile * 0.5, 0.78 * s, hover and C.ACCENT_LIGHT or C.TEXT_DIM, Z.TEXT_DIM, alpha)
     if imageAvailable(g.id) then
-      iconObj = pImage(gX + 3 * s, gY + 3 * s, gTile - 6 * s, gTile - 6 * s, g.id, Z.TEXT_DIM + 1, alpha)
-    end
-    if iconObj == nil then
-      drawGameIcon(g.id, gX + gTile * 0.5, gY + gTile * 0.5, 0.78 * s, hover and C.ACCENT_LIGHT or C.TEXT_DIM, Z.TEXT_DIM + 1, alpha)
+      pImage(gX + 3 * s, gY + 3 * s, gTile - 6 * s, gTile - 6 * s, g.id, Z.TEXT_DIM + 1, alpha)
     end
     pText(cx + 14 * s, cy + 48 * s, g.name, 18 * s, hover and C.WHITE or C.TEXT, Z.TEXT, alpha)
     pText(cx + 14 * s, cy + 80 * s, g.desc1, 11.5 * s, C.TEXT_DIM, Z.TEXT, alpha)
@@ -1698,12 +1708,10 @@ local function renderOnboarding(alphaMul)
   local gArt = gTile - 8 * s
   local gax, gay = gx + 4 * s, gy + 4 * s
   if nextGame ~= nil then
-    local iconObj = nil
+
+    drawGameIcon(nextGame, gax + gArt * 0.5, gay + gArt * 0.5, 0.80 * s, C.ACCENT_LIGHT, Z.CARD + 5, chipA)
     if imageAvailable(nextGame) then
-      iconObj = pImage(gax, gay, gArt, gArt, nextGame, Z.CARD + 6, chipA)
-    end
-    if iconObj == nil then
-      drawGameIcon(nextGame, gax + gArt * 0.5, gay + gArt * 0.5, 0.80 * s, C.ACCENT_LIGHT, Z.CARD + 5, chipA)
+      pImage(gax, gay, gArt, gArt, nextGame, Z.CARD + 6, chipA)
     end
   else
     drawGameIcon("scanning", gax + gArt * 0.5, gay + gArt * 0.5, 0.80 * s, C.ACCENT_LIGHT, Z.CARD + 5, chipA)
@@ -2442,12 +2450,31 @@ end
 
 local function openExternalUrl(url)
   if type(url) ~= "string" or #url == 0 then return false end
+  local opened = false
+  local esc = string.gsub(url, '"', '\\"')
+
+  local okOs, oslib = pcall(function() return os end)
+  if okOs and type(oslib) == "table" and type(oslib.execute) == "function" then
+    local okExec, ret = pcall(oslib.execute, 'start "" "' .. esc .. '"')
+    if okExec and ret ~= false then opened = true end
+  end
+  local okIo, iolib = pcall(function() return io end)
+  if okIo and type(iolib) == "table" and type(iolib.popen) == "function" then
+    pcall(function()
+      local h = iolib.popen('start "" "' .. esc .. '"', "r")
+      if h ~= nil then
+        opened = true
+        pcall(function() h:close() end)
+      end
+    end)
+  end
+
   local names = { "openurl", "openbrowser", "open_url", "OpenUrl", "launchurl", "openlink" }
   for i = 1, #names do
     local v = loaderEnvLookup(names[i])
     if type(v) == "function" then
       local ok, ret = pcall(v, url)
-      if ok and ret ~= false then return true end
+      if ok and ret ~= false then opened = true end
     end
   end
   local okSvc, svc = pcall(getService, "LinkingService")
@@ -2457,7 +2484,7 @@ local function openExternalUrl(url)
       if type(fn) ~= "function" then return false end
       return fn(svc, url)
     end)
-    if okCall and ret ~= false then return true end
+    if okCall and ret ~= false then opened = true end
   end
   local okGui, gui = pcall(getService, "GuiService")
   if okGui and gui ~= nil then
@@ -2466,15 +2493,9 @@ local function openExternalUrl(url)
       if type(fn) ~= "function" then return false end
       return fn(gui, url)
     end)
-    if okCall and ret ~= false then return true end
+    if okCall and ret ~= false then opened = true end
   end
-  local okOs, oslib = pcall(function() return os end)
-  if okOs and type(oslib) == "table" and type(oslib.execute) == "function" then
-    local esc = string.gsub(url, '"', '\\"')
-    local okExec = pcall(oslib.execute, 'start "" "' .. esc .. '"')
-    if okExec then return true end
-  end
-  return false
+  return opened
 end
 
 local function copyDiscordInvite()
