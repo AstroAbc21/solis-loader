@@ -262,6 +262,8 @@ local ONBOARDING_FILE = "Solis_onboarding.json"
 local DISCORD_INVITE = "https://discord.gg/kH4M6N4A96"
 local TERMS_URL = "solishub.xyz/terms"
 
+local TOS_VERSION = "1"
+
 local DETECT_AT = 0.36
 local FOUND_END = 1.00
 local LOAD_END = 1.70
@@ -292,19 +294,37 @@ local draw = {
 local LOADER_EXEC_ALIASES = {
   setrenderproperty = { "setrenderproperty", "set_render_property" },
   getrenderproperty = { "getrenderproperty", "get_render_property" },
+  getrenderproperty = { "getrenderproperty", "get_render_property" },
   readfile = { "readfile", "read_file" },
   isfile = { "isfile", "is_file" },
   writefile = { "writefile", "write_file" },
-  getclipboard = { "getclipboard", "get_clipboard" },
-  setclipboard = { "setclipboard", "set_clipboard", "toclipboard" },
+  getclipboard = { "getclipboard", "get_clipboard", "readclipboard", "getclipboardasync" },
+  setclipboard = { "setclipboard", "set_clipboard", "toclipboard", "writeclipboard", "toClipboard" },
   getcustomasset = { "getcustomasset", "get_custom_asset" },
   loadstring = { "loadstring" },
   load = { "load" },
   Drawing = { "Drawing", "drawing" },
 }
 local function loaderGenv()
-  if type(getgenv) ~= "function" then return nil end
-  local ok, g = pcall(getgenv)
+  local fn = nil
+  local okB, bare = pcall(function() return getgenv end)
+  if okB and type(bare) == "function" then fn = bare end
+  if fn == nil then
+
+    local okG, gv = pcall(function() return _G.getgenv end)
+    if okG and type(gv) == "function" then fn = gv end
+  end
+  if fn == nil then
+    for _, name in ipairs({ "Xeno", "__Xeno", "syn", "fluxus", "krnl", "Krnl", "http", "shared" }) do
+      local okH, h = pcall(function() return _G[name] end)
+      if okH and type(h) == "table" then
+        local okF, hf = pcall(function() return h.getgenv end)
+        if okF and type(hf) == "function" then fn = hf; break end
+      end
+    end
+  end
+  if fn == nil then return nil end
+  local ok, g = pcall(fn)
   if ok and type(g) == "table" then return g end
   return nil
 end
@@ -315,6 +335,12 @@ local function loaderEnvLookup(alias)
     local ok, v = pcall(function() return t[alias] end)
     if ok and v ~= nil then return v end
     return nil
+  end
+
+  local okEnv, env = pcall(function() return getfenv(1) end)
+  if okEnv then
+    local vEnv = tryTable(env)
+    if vEnv ~= nil then return vEnv end
   end
   local v = tryTable(g)
   if v ~= nil then return v end
@@ -377,12 +403,15 @@ local function removeRaw(o)
 end
 
 setRenderPropFn = loaderExecFn("setrenderproperty", setrenderproperty)
+local getRenderPropFn = loaderExecFn("getrenderproperty", getrenderproperty)
 
 local function probeDraw()
   draw.ok = false
   draw.rawIsOpacity = true
   draw.textSizeProp = "TextSize"
   draw.textBoundsOk = false
+  draw.centerOk = false
+  draw.zMode = {}
   draw.bad = {}
   draw.cache = {}
   draw.measure = {}
@@ -391,6 +420,8 @@ local function probeDraw()
     if resolved ~= nil then DrawingLib = resolved end
   end
   if DrawingLib == nil or type(DrawingLib.new) ~= "function" then return end
+
+  local storeAll = false
 
   local okT, probeT = pcall(newDrawingRaw, DrawingLib, "Text")
   if okT and probeT ~= nil then
@@ -402,6 +433,11 @@ local function probeDraw()
       if okW and okR and back == 13 then
         draw.textSizeProp = "Size"
       end
+    end
+
+    if pcall(setFieldStrict, probeT, "__solis_probe_unknown__", 918273) then
+      local okU, backU = pcall(indexKey, probeT, "__solis_probe_unknown__")
+      if okU and backU == 918273 then storeAll = true end
     end
 
     pcall(setFieldStrict, probeT, "Size", 13)
@@ -416,6 +452,11 @@ local function probeDraw()
       end
     end
 
+    pcall(setFieldStrict, probeT, "Center", true)
+    local okC, bc = pcall(indexKey, probeT, "Center")
+    draw.centerOk = okC and bc == true
+    pcall(setFieldStrict, probeT, "Center", false)
+
     pcall(setFieldStrict, probeT, "Text", "")
     removeRaw(probeT)
   end
@@ -423,17 +464,82 @@ local function probeDraw()
   local okS, probeS = pcall(newDrawingRaw, DrawingLib, "Square")
   if okS and probeS ~= nil then
     local okD, def = pcall(indexKey, probeS, "Transparency")
-    draw.rawIsOpacity = not (okD and def == 0)
+    if okD and def == 0 then
+      draw.rawIsOpacity = false
+    elseif okD and def == 1 then
+      draw.rawIsOpacity = true
+    else
+      local okW = pcall(setFieldStrict, probeS, "Transparency", 0.25)
+      local okB, backT = pcall(indexKey, probeS, "Transparency")
+      if okW and okB and backT == 0.25 then draw.rawIsOpacity = false
+      elseif okW and okB and backT == 0.75 then draw.rawIsOpacity = true
+      else draw.rawIsOpacity = true end
+    end
     removeRaw(probeS)
   end
 
   draw.imageOk = false
   local okI, probeI = pcall(newDrawingRaw, DrawingLib, "Image")
   if okI and probeI ~= nil then
-    local okW1 = pcall(setFieldStrict, probeI, "Image", "rbxasset://solis_probe.png")
-    local okW2 = pcall(setFieldStrict, probeI, "Data", "rbxasset://solis_probe.png")
-    if okW1 or okW2 then draw.imageOk = true end
+    local function usableProp(prop)
+      local okDef, def = pcall(indexKey, probeI, prop)
+      local hadDefault = okDef and type(def) == "string" and #def > 0
+      if storeAll and not hadDefault then return false end
+      if not pcall(setFieldStrict, probeI, prop, "rbxasset://solis_probe.png") then return false end
+      if storeAll then
+        local okR, back = pcall(indexKey, probeI, prop)
+        return okR and type(back) == "string" and #back > 0
+      end
+      return true
+    end
+    draw.imageOk = usableProp("Image") or usableProp("Data")
     removeRaw(probeI)
+  end
+
+  for _, kind in ipairs({ "Square", "Circle", "Line", "Text", "Image" }) do
+    local mode = if setRenderPropFn ~= nil then "setrp" else "direct"
+    local okK, probeZ = pcall(newDrawingRaw, DrawingLib, kind)
+    if okK and probeZ ~= nil then
+      local want = 37 + Z_OFFSET
+      local setrpOk = false
+      if setRenderPropFn ~= nil then
+        setrpOk = pcall(setRenderPropertyZ, probeZ, want)
+        if setrpOk then
+          if getRenderPropFn ~= nil then
+            local okG, gv = pcall(getRenderPropFn, probeZ, "ZIndex")
+            setrpOk = okG and gv == want
+          else
+
+            local okD, dv = pcall(indexKey, probeZ, "ZIndex")
+            if okD and dv ~= nil then
+              setrpOk = dv == want
+            else
+              local okW = pcall(setFieldStrict, probeZ, "ZIndex", want)
+              if okW then
+                local okR, rv = pcall(indexKey, probeZ, "ZIndex")
+                if okR and rv == want then mode = "direct"; setrpOk = false end
+              end
+            end
+          end
+        end
+      end
+      if setrpOk then
+        mode = "setrp"
+      elseif mode ~= "direct" then
+        local okD = pcall(setFieldStrict, probeZ, "ZIndex", want)
+        if okD then
+          local okR, rv = pcall(indexKey, probeZ, "ZIndex")
+          if okR and rv == want then mode = "direct"
+          elseif setRenderPropFn ~= nil then mode = "setrp" else mode = "direct" end
+        elseif setRenderPropFn ~= nil then
+          mode = "setrp"
+        else
+          mode = "none"
+        end
+      end
+      removeRaw(probeZ)
+    end
+    draw.zMode[kind] = mode
   end
 
   draw.ok = true
@@ -474,18 +580,35 @@ local function safeSet(o, kind, key, value)
   end
   local mappedKey = key
   if mappedKey == "ZIndex" then value = (tonumber(value) or 0) + Z_OFFSET end
-  local zFallback = (mappedKey == "ZIndex" and setRenderPropFn ~= nil)
-  if badK[mappedKey] then
-    if not zFallback then return end
-  else
-    local old = cache[mappedKey]
-    if old ~= nil and sameValue(old, value) then
-      draw.skipped += 1
-      return
-    end
+  if badK[mappedKey] then return end
+  local old = cache[mappedKey]
+  if old ~= nil and sameValue(old, value) then
+    draw.skipped += 1
+    return
   end
   if mappedKey == "ZIndex" then
-    if zFallback then
+    local mode = (draw.zMode and draw.zMode[kind]) or (if setRenderPropFn ~= nil then "setrp" else "direct")
+    if mode == "setrp" then
+      if setRenderPropFn ~= nil then
+        local ok2 = pcall(setRenderPropertyZ, o, value)
+        if ok2 then
+          cache[mappedKey] = value
+          draw.writes += 1
+        else
+          badK[mappedKey] = true
+        end
+        return
+      end
+      mode = "direct"
+    elseif mode == "none" then
+      return
+    end
+    local ok = pcall(setFieldStrict, o, "ZIndex", value)
+    if ok then
+      cache[mappedKey] = value
+      draw.writes += 1
+    elseif setRenderPropFn ~= nil then
+
       local ok2 = pcall(setRenderPropertyZ, o, value)
       if ok2 then
         cache[mappedKey] = value
@@ -493,12 +616,6 @@ local function safeSet(o, kind, key, value)
       else
         badK[mappedKey] = true
       end
-      return
-    end
-    local ok = pcall(setFieldStrict, o, "ZIndex", value)
-    if ok then
-      cache[mappedKey] = value
-      draw.writes += 1
     else
       badK[mappedKey] = true
     end
@@ -614,13 +731,13 @@ local function pLine(x1, y1, x2, y2, color, z, thickness, alpha)
   return o
 end
 
-local function writeTextCore(o, str, size, color, z, alpha, outline, outlineColor)
+local function writeTextCore(o, str, size, color, z, alpha, outline, outlineColor, center)
   str = tostring(str or "")
-  local pxSize = math.max(7, math.floor((size or 12) + 0.5))
+  local pxSize = math.max(9, math.floor((size or 12) + 0.5))
   safeSet(o, "Text", "Text", str)
   safeSet(o, "Text", "TextSize", pxSize)
   safeSet(o, "Text", "Color", color)
-  safeSet(o, "Text", "Center", false)
+  safeSet(o, "Text", "Center", center == true)
   safeSet(o, "Text", "Outline", outline == true)
   safeSet(o, "Text", "OutlineColor", outlineColor or color)
   safeSet(o, "Text", "Transparency", rawAlpha(alpha))
@@ -636,24 +753,24 @@ local function measureText(o, str, pxSize)
   str = tostring(str or "")
   local mkey = pxSize .. "\0" .. str
   local m = draw.measure[o]
-  if m ~= nil and m.key == mkey then return m.w end
-  local w
+  if m ~= nil and m.key == mkey and m.exact then return m.w end
+  local w, exact = nil, false
   if draw.textBoundsOk then
     local okB, b = pcall(indexKey, o, "TextBounds")
     if okB and b ~= nil then
       local bx = readXY(b)
-      if type(bx) == "number" and bx > 0 then w = bx end
+      if type(bx) == "number" and bx > 0 then w = bx; exact = true end
     end
   end
   if w == nil then w = textWidth(str, pxSize) end
-  draw.measure[o] = { key = mkey, w = w }
+  draw.measure[o] = { key = mkey, w = w, exact = exact }
   return w
 end
 
 local function pText(x, y, str, size, color, z, alpha, center, outline, outlineColor)
   local o = nextObj("Text")
   if o == nil then return nil end
-  local s, pxSize = tostring(str or ""), math.max(7, math.floor((size or 12) + 0.5))
+  local s, pxSize = tostring(str or ""), math.max(9, math.floor((size or 12) + 0.5))
   safeSet(o, "Text", "Text", s)
   safeSet(o, "Text", "TextSize", pxSize)
   safeSet(o, "Text", "Color", color)
@@ -669,7 +786,13 @@ end
 local function pTextCentered(cx, y, str, size, color, z, alpha, outline, outlineColor)
   local o = nextObj("Text")
   if o == nil then return nil end
-  local s, pxSize = writeTextCore(o, str, size, color, z, alpha, outline, outlineColor)
+  if draw.centerOk then
+
+    writeTextCore(o, str, size, color, z, alpha, outline, outlineColor, true)
+    safeSet(o, "Text", "Position", v2(cx, y))
+    return o
+  end
+  local s, pxSize = writeTextCore(o, str, size, color, z, alpha, outline, outlineColor, false)
   local w = measureText(o, s, pxSize)
   safeSet(o, "Text", "Position", v2(cx - w * 0.5, y))
   return o
@@ -801,10 +924,19 @@ local function roundRect(x, y, w, h, r, color, z, alpha)
     pCircle(x + w - r, y + r, r, color, z, alpha, true)
     return
   end
+  if (alpha or 0) > 0.001 and (alpha or 0) < 0.999 then
 
-  pSquare(x, y + r, w, h - 2 * r, color, z, alpha)
-  pSquare(x + r, y, w - 2 * r, r, color, z, alpha)
-  pSquare(x + r, y + h - r, w - 2 * r, r, color, z, alpha)
+    pSquare(x, y + r, r, h - 2 * r, color, z, alpha)
+    pSquare(x + w - r, y + r, r, h - 2 * r, color, z, alpha)
+    pSquare(x + r, y, w - 2 * r, r, color, z, alpha)
+    pSquare(x + r, y + h - r, w - 2 * r, r, color, z, alpha)
+    pSquare(x + r, y + r, w - 2 * r, h - 2 * r, color, z, alpha)
+  else
+
+    pSquare(x, y + r, w, h - 2 * r, color, z, alpha)
+    pSquare(x + r, y, w - 2 * r, r, color, z, alpha)
+    pSquare(x + r, y + h - r, w - 2 * r, r, color, z, alpha)
+  end
   pCircle(x + r, y + r, r, color, z, alpha, true)
   pCircle(x + w - r, y + r, r, color, z, alpha, true)
   pCircle(x + r, y + h - r, r, color, z, alpha, true)
@@ -1024,6 +1156,8 @@ local function resolveSource(gameId)
       .. "if not __src then local __hf2=__g['" .. httpName .. "Async']; "
       .. "if type(__hf2)=='function' then local __ok,__r=pcall(__hf2, __url); if __ok and type(__r)=='string' and #__r>0 then __src=__r end end end; "
       .. "if type(__src)=='string' and #__src>0 then local __ls=loadstring or load; "
+    .. "if type(__ls)~='function' then local __g=(type(getgenv)=='function' and getgenv()) or _G; "
+    .. "__ls=__g.loadstring or __g.load or (__g.Xeno and (__g.Xeno.loadstring or __g.Xeno.load)) or (syn and (syn.loadstring or syn.load)); end; "
       .. "if type(__ls)=='function' then local __ok,__fn=pcall(__ls, __src); if __ok and type(__fn)=='function' then __fn() end end end end"
     return fetch, "luarmor"
   end
@@ -1124,10 +1258,12 @@ local function computeLayout(screen)
   zeroRect(r.obDiscord)
   zeroRect(r.obRemember)
   zeroRect(r.obContinue)
-  setRect(r.close, lx + lw - 44 * s, ly + 12 * s, 30 * s, 30 * s)
+  local closeSize = math.max(30 * s, 28)
+  setRect(r.close, lx + lw - closeSize - 12 * s, ly + 10 * s, closeSize, closeSize)
   if screen == "splash" then
 
-    setRect(r.close, S.vw - 54 * s, 18 * s, 32 * s, 32 * s)
+    local splashClose = math.max(32 * s, 28)
+    setRect(r.close, S.vw - splashClose - 18 * s, 18 * s, splashClose, splashClose)
   end
   if screen == "unsupported" then
     local pad, gap = 26 * s, 14 * s
@@ -1394,16 +1530,23 @@ local function renderSplash(alphaMul)
   local sepA = sepIn * alpha
   local footW = 520 * s
   local footX = bx + (w - footW) * 0.5
-  local sepY = vh - 86 * s
+  local cardBottom = by + h
+  local sepY = math.max(cardBottom + 18 * s, vh - 86 * s)
   pLine(footX, sepY, footX + footW * 0.40, sepY, C.BORDER_SOFT, Z.TEXT_DIM, 1 * s, 0.85 * sepA)
   pLine(footX + footW * 0.40, sepY, footX + footW * 0.60, sepY, C.ACCENT, Z.TEXT_DIM, 1 * s, 0.50 * sepA)
   pLine(footX + footW * 0.60, sepY, footX + footW, sepY, C.BORDER_SOFT, Z.TEXT_DIM, 1 * s, 0.85 * sepA)
   local linksIn = easeOutCubic(clamp01((st - 0.66) / 0.32))
   local linksDy = (1 - linksIn) * 5 * s
-  pTextCentered(bx + w * 0.5, vh - 70 * s + linksDy, "solishub.xyz  ·  discord.gg/kH4M6N4A96", 12 * s, C.ACCENT_LIGHT, Z.TEXT, linksIn * alpha)
+  local linksY = sepY + 16 * s + linksDy
+  if linksY + 14 * s <= vh then
+    pTextCentered(bx + w * 0.5, linksY, "solishub.xyz  ·  discord.gg/kH4M6N4A96", 12 * s, C.ACCENT_LIGHT, Z.TEXT, linksIn * alpha)
+  end
   local metaIn = easeOutCubic(clamp01((st - 0.72) / 0.30))
   local metaDy = (1 - metaIn) * 5 * s
-  pTextCentered(bx + w * 0.5, vh - 46 * s + metaDy, "Solis Loader v" .. VERSION .. "  ·  RightShift closes", 10.5 * s, C.TEXT_MUTED, Z.TEXT_DIM, metaIn * alpha)
+  local metaY = linksY + 24 * s
+  if metaY + 12 * s <= vh then
+    pTextCentered(bx + w * 0.5, metaY, "Solis Loader v" .. VERSION .. "  ·  RightShift closes", 10.5 * s, C.TEXT_MUTED, Z.TEXT_DIM, metaIn * alpha)
+  end
 end
 
 local function renderUnsupported(alphaMul)
@@ -1474,7 +1617,8 @@ local function renderOnboarding(alphaMul)
   local x, y, w, h = S.lx, S.ly, S.lw, S.lh
   local st = (S.mode == "fading") and 10 or S.t
   local appear = easeOutCubic(clamp01(st / 0.28))
-  local dy = (1 - appear) * 18 * s
+
+  local dy = 0
   local alpha = appear * alphaMul
   local pulse = 0.5 + 0.5 * math.sin(S.clock * 3.2)
   local breathe = 0.5 + 0.5 * math.sin(S.clock * 1.5)
@@ -1538,16 +1682,16 @@ local function renderOnboarding(alphaMul)
 
   local tosIn = easeOutCubic(clamp01((st - 0.09) / 0.26))
   local tosRowA = alpha * tosIn
-  local tosDy = (1 - tosIn) * 8 * s
+  local tosDy = 0
   local discIn = easeOutCubic(clamp01((st - 0.12) / 0.26))
   local discRowA = alpha * discIn
-  local discDy = (1 - discIn) * 8 * s
+  local discDy = 0
   local remIn = easeOutCubic(clamp01((st - 0.15) / 0.26))
   local remRowA = alpha * remIn
-  local remDy = (1 - remIn) * 8 * s
+  local remDy = 0
   local actIn = easeOutCubic(clamp01((st - 0.18) / 0.26))
   local actA = alpha * actIn
-  local actDy = (1 - actIn) * 6 * s
+  local actDy = 0
   local tosA = clamp01(S.obTosAnim or (S.obTos and 1 or 0))
   local discA = clamp01(S.obDiscordAnim or (S.obDiscord and 1 or 0))
   local remA = clamp01(S.obRememberAnim or (S.obRemember and 1 or 0))
@@ -1572,7 +1716,7 @@ local function renderOnboarding(alphaMul)
     pLine(cbx + box * 0.42, cby + box * 0.72, cbx + box * 0.78, cby + box * 0.29, C.ON_ACCENT, Z.CARD + 5, 2.4 * s, tosRowA * checkA)
   end
   pText(tx + 56 * s, ty + 13 * s, "I accept the Terms of Service", 13.2 * s, C.TEXT, Z.TEXT, tosRowA)
-  pText(tx + 56 * s, ty + 35 * s, "solishub.xyz/terms  -  fair use and refund policy", 10.2 * s, C.TEXT_MUTED, Z.TEXT_DIM, tosRowA)
+  pText(tx + 56 * s, ty + 35 * s, TERMS_URL .. "  -  Terms v" .. TOS_VERSION .. "  -  fair use and refund policy", 10.2 * s, C.TEXT_MUTED, Z.TEXT_DIM, tosRowA)
   local tag = (tosA > 0.5) and "ACCEPTED" or "REQUIRED"
   pTextRight(tx + tw - 16 * s, ty + (th - 10 * s) * 0.5 - 1 * s, tag, 9.5 * s, mixColor(C.TEXT_MUTED, C.SUCCESS, tosA), Z.TEXT_DIM, tosRowA)
 
@@ -1914,6 +2058,7 @@ local api = {
   EMBEDDED = EMBEDDED,
   ONBOARDING_FILE = ONBOARDING_FILE,
   DISCORD_INVITE = DISCORD_INVITE,
+  TOS_VERSION = TOS_VERSION,
 }
 
 exposeHandle = function()
@@ -2006,22 +2151,52 @@ local function appendKeyChar(ch)
 end
 
 local HEX_DIGITS = "0123456789abcdef"
+
 local function keyFingerprint(key)
   key = trim(key)
   if key == "" then return "" end
-  local out = {}
+  local h1, h2 = 5381, 52711
   for i = 1, #key do
     local b = string.byte(key, i)
-    local hi = math.floor(b / 16) + 1
-    local lo = (b % 16) + 1
-    out[i] = HEX_DIGITS:sub(hi, hi) .. HEX_DIGITS:sub(lo, lo)
+    h1 = (h1 * 33 + b) % 2147483647
+    h2 = (h2 * 131 + b + i) % 2147483647
   end
-  return table.concat(out)
+  local function hex8(n)
+    n = math.floor(n)
+    local s = ""
+    for _ = 1, 8 do
+      local d = n % 16
+      s = HEX_DIGITS:sub(d + 1, d + 1) .. s
+      n = (n - d) / 16
+    end
+    return s
+  end
+  return hex8(h1) .. hex8(h2)
+end
+
+local function onboardingLicenseKey()
+  local okBare, rawBare = pcall(function() return script_key end)
+  if okBare and type(rawBare) == "string" and trim(rawBare) ~= "" then return trim(rawBare) end
+  local viaEnv = loaderExecAny("script_key", nil)
+  if type(viaEnv) == "string" and trim(viaEnv) ~= "" then return trim(viaEnv) end
+  local g = loaderGenv()
+  if g ~= nil then
+    for _, name in ipairs({ "script_key", "ScriptKey", "SOLIS_SCRIPT_KEY" }) do
+      local ok, v = pcall(function() return g[name] end)
+      if ok and type(v) == "string" and trim(v) ~= "" then return trim(v) end
+    end
+  end
+  return nil
 end
 
 local function onboardingKeyId()
-  if KeyGate.enabled ~= true then return "" end
-  return keyFingerprint(S.validatedKey or "")
+  if KeyGate.enabled == true then
+    local vk = trim(S.validatedKey or "")
+    if vk ~= "" then return keyFingerprint(vk) end
+  end
+  local lk = onboardingLicenseKey()
+  if lk ~= nil then return keyFingerprint(lk) end
+  return ""
 end
 
 local function readOnboardingRecord()
@@ -2031,20 +2206,25 @@ local function readOnboardingRecord()
   if not ok or type(data) ~= "string" or #data == 0 then return nil end
   local accepted = data:match('"accepted"%s*:%s*(%a+)') == "true"
   local key = data:match('"key"%s*:%s*"([^"]*)"') or ""
-  return { accepted = accepted, key = key }
+  local tos = data:match('"tos"%s*:%s*"([^"]*)"') or data:match('"tos"%s*:%s*(%d+)') or ""
+  return { accepted = accepted, key = key, tos = tostring(tos) }
 end
 
 local function onboardingNeeded()
   local rec = readOnboardingRecord()
   if rec == nil or rec.accepted ~= true then return true end
+
+  if tostring(rec.tos) ~= tostring(TOS_VERSION) then return true end
+  if rec.key == "*" then return false end
   if KeyGate.enabled == true then
-    if rec.key == "*" then return false end
     local cur = onboardingKeyId()
     if cur == "" then return true end
-    if rec.key == cur then return false end
-    return true
+    return rec.key ~= cur
   end
-  return false
+
+  local cur = onboardingKeyId()
+  if cur == "" then return false end
+  return rec.key ~= cur
 end
 
 local function writeOnboardingRecord()
@@ -2052,7 +2232,8 @@ local function writeOnboardingRecord()
   if type(wf) ~= "function" then return false end
   local key = onboardingKeyId()
   local accepted = S.obRemember == true
-  local body = '{"accepted":' .. (accepted and "true" or "false") .. ',"key":"' .. key .. '"}'
+  local body = '{"accepted":' .. (accepted and "true" or "false")
+    .. ',"key":"' .. key .. '","tos":"' .. TOS_VERSION .. '"}'
   local ok = pcall(wf, ONBOARDING_FILE, body)
   return ok
 end
@@ -2172,7 +2353,8 @@ local function copyDiscordInvite()
   local sc = loaderExecFn("setclipboard", setclipboard)
   local copied = false
   if type(sc) == "function" then
-    copied = pcall(sc, DISCORD_INVITE)
+    local okC, ret = pcall(sc, DISCORD_INVITE)
+    copied = okC and ret ~= false
   end
   S.obDiscord = true
   if copied then
@@ -2197,12 +2379,12 @@ local function onboardingContinue()
     setObStatus("Accept the Terms of Service to continue", "warn")
     return
   end
-  writeOnboardingRecord()
   S.pendingGame = S.pendingGame or S.detectedGame
   if S.pendingGame == nil then
     setObStatus("No game selected", "warn")
     return
   end
+  writeOnboardingRecord()
   beginFade("onboarding", "launch")
 end
 
@@ -2329,6 +2511,7 @@ api.detect = function() return detectGame() end
 api.resolveSource = function(gameId) return resolveSource(gameId) end
 api.getState = function() return S end
 api.render = function() return renderFrame() end
+api.keyFingerprint = function(key) return keyFingerprint(key) end
 
 local function handleKey(name)
   if name == nil then return end
@@ -2430,13 +2613,16 @@ end
 
 local function onInputBegan(input, gameProcessed)
   if not S.running or input == nil then return end
+
+  if gameProcessed == true then return end
   local ok, err = pcall(handleInputBeganInner, input)
   if not ok then S.lastError = tostring(err) end
 end
 
-local function handleInputChangedInner(input)
+local function handleInputChangedInner(input, gameProcessed)
+  if gameProcessed == true then return end
   local uit = safeIndex(input, "UserInputType")
-  local ui = safeIndex(EnumLib, "UserInputType")
+  local ui = EnumLib ~= nil and safeIndex(EnumLib, "UserInputType") or nil
   if ui == nil then return end
   if uit == safeIndex(ui, "MouseMovement") and not usingTouch then
     updateMouse()
@@ -2448,13 +2634,22 @@ local function handleInputChangedInner(input)
       if x ~= nil then
         S.mouseX, S.mouseY = x, y
       end
+    elseif activeTouch ~= nil then
+
+      local ax, ay = readXY(safeIndex(activeTouch, "Position"))
+      local x, y = readXY(safeIndex(input, "Position"))
+      if x ~= nil and ax ~= nil and math.abs(x - ax) <= 2 and math.abs(y - ay) <= 2 then
+        activeTouch = input
+        usingTouch = true
+        S.mouseX, S.mouseY = x, y
+      end
     end
   end
 end
 
 local function onInputChanged(input, gameProcessed)
   if not S.running or input == nil then return end
-  local ok, err = pcall(handleInputChangedInner, input)
+  local ok, err = pcall(handleInputChangedInner, input, gameProcessed)
   if not ok then S.lastError = tostring(err) end
 end
 
@@ -2465,6 +2660,14 @@ local function handleInputEndedInner(input)
     if activeTouch == nil or input == activeTouch then
       activeTouch = nil
       usingTouch = false
+    elseif activeTouch ~= nil then
+
+      local ax, ay = readXY(safeIndex(activeTouch, "Position"))
+      local x, y = readXY(safeIndex(input, "Position"))
+      if x ~= nil and ax ~= nil and math.abs(x - ax) <= 2 and math.abs(y - ay) <= 2 then
+        activeTouch = nil
+        usingTouch = false
+      end
     end
   end
 end
