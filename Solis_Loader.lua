@@ -189,19 +189,14 @@ local Z = {
 local Z_OFFSET = 2000
 
 local LOGO_PALETTE = {
-  rgb(200, 130, 165),
-  rgb(243, 166, 203),
-  rgb(255, 228, 238),
+  rgb(255, 182, 218),
+  rgb(255, 228, 240),
 }
 local LOGO_RLE = {
-  {2,15,4,0},{3,10,2,0},{3,12,3,1},{3,15,2,2},{3,17,2,1},{3,19,3,0},{4,8,1,0},{4,9,6,1},{4,15,2,0},{5,6,1,0},
-  {5,7,6,1},{5,13,1,0},{6,5,6,1},{6,11,1,0},{7,4,6,1},{8,3,1,0},{8,4,6,1},{9,3,1,0},{9,4,7,1},{9,11,2,0},
-  {10,4,9,1},{10,13,1,2},{10,14,2,1},{10,16,2,0},{11,4,1,0},{11,5,5,1},{11,10,1,0},{11,13,1,0},{11,14,5,1},
-  {11,19,1,0},{12,6,2,0},{12,8,2,1},{12,10,1,0},{12,13,1,0},{12,14,6,1},{12,20,1,0},{13,10,3,0},{13,13,1,2},
-  {13,14,3,1},{13,17,1,2},{13,18,3,1},{14,12,5,1},{14,17,2,2},{14,19,2,1},{15,12,5,1},{15,17,3,2},{15,20,1,0},
-  {16,11,1,0},{16,12,4,1},{16,16,4,2},{17,10,1,0},{17,11,4,1},{17,15,4,2},{17,19,1,0},{18,8,1,0},{18,9,5,1},
-  {18,14,3,2},{18,17,1,1},{19,5,2,0},{19,7,5,1},{19,12,3,2},{19,15,1,1},{19,16,1,0},{20,2,1,0},{20,3,2,1},
-  {20,5,1,2},{20,6,4,1},{20,10,2,2},{20,12,1,1},{20,13,1,0},{21,4,5,0},
+  {11,4,10,1,1},{9,5,11,1,1},{7,6,8,1,1},{6,7,7,1,1},{5,8,6,1,1},{5,9,7,1,1},{5,10,12,1,1},{5,11,14,1,1},
+  {7,12,13,1,1},{10,13,6,1,1},{16,13,2,2,2},{18,13,2,2,1},{12,14,4,1,1},{11,15,4,1,1},{15,15,3,1,2},{18,15,1,2,1},
+  {10,16,4,1,1},{14,16,4,1,2},{7,17,6,1,1},{13,17,4,1,2},{17,17,1,1,1},{4,18,7,1,1},{11,18,4,1,2},{15,18,1,1,1},
+  {3,19,7,1,1},{10,19,2,1,2},{12,19,1,1,1},
 }
 
 local IMAGE_B64 = {
@@ -942,8 +937,9 @@ local function pImage(x, y, w, h, kind, z, alpha)
   local props = draw.imageProps or {}
   local bytes = imageBytes(kind)
   local useBytes = props.Data and bytes ~= nil and #bytes > 0
+
   local src = nil
-  if not (draw.isXeno and useBytes) then src = imageSource(kind) end
+  if props.Image or props.DataURL then src = imageSource(kind) end
   local useUrl = (props.Image or props.DataURL) and src ~= nil and #src > 0
   if not useUrl and not useBytes then return nil end
   local o = nextObj("Image")
@@ -1013,6 +1009,20 @@ local function drawBracket(x, y, dx, dy, len, color, z, thickness, alpha)
   pLine(x, y, x, y + dy * len, color, z, thickness, alpha)
 end
 
+local function drawPixelLogo(x, y, size, alpha, z)
+  local cell = size / 24
+  for i = 1, #LOGO_RLE do
+    local e = LOGO_RLE[i]
+    local x0 = math.floor(x + e[1] * cell + 0.5)
+    local y0 = math.floor(y + e[2] * cell + 0.5)
+    local x1 = math.floor(x + (e[1] + e[3]) * cell + 0.5)
+    local y1 = math.floor(y + (e[2] + e[4]) * cell + 0.5)
+    if x1 <= x0 then x1 = x0 + 1 end
+    if y1 <= y0 then y1 = y0 + 1 end
+    pSquare(x0 + 0.05, y0 + 0.05, (x1 - x0) + 0.1, (y1 - y0) + 0.1, LOGO_PALETTE[e[5]], z, alpha)
+  end
+end
+
 local function drawLogo(x, y, size, alpha, pulse, clock)
   local ck = clock or 0
   local r = size * 0.24
@@ -1022,18 +1032,17 @@ local function drawLogo(x, y, size, alpha, pulse, clock)
   roundRect(x, y, size, size, r, tileCol, Z.BG, alpha)
   roundRect(x + size * 0.10, y + size * 0.05, size * 0.80, size * 0.14, r * 0.45, mixColor(tileCol, C.WHITE, 0.05), Z.BG + 1, 0.60 * alpha)
 
+  local pad = math.max(1.5, size * 0.045)
   local imgObj = nil
   if imageAvailable("logo") then
-    local pad = math.max(1.5, size * 0.045)
     imgObj = pImage(x + pad, y + pad, size - pad * 2, size - pad * 2, "logo", Z.ICON + 1, alpha)
   end
-  if imgObj == nil then
-
-    local fs = size * 0.62
-    pTextCentered(x + size * 0.5, y + (size - fs) * 0.5 - size * 0.02, "S", fs, C.ACCENT_LIGHT, Z.ICON, alpha)
-    local sx, sy = x + size * 0.82, y + size * 0.16
-    pLine(sx - size * 0.045, sy, sx + size * 0.045, sy, C.WHITE, Z.ICON, math.max(1, size * 0.018), 0.7 * alpha)
-    pLine(sx, sy - size * 0.045, sx, sy + size * 0.045, C.WHITE, Z.ICON, math.max(1, size * 0.018), 0.7 * alpha)
+  if imgObj ~= nil then
+    if draw.isXeno == true then
+      drawPixelLogo(x + pad, y + pad, size - pad * 2, alpha, Z.ICON + 2)
+    end
+  else
+    drawPixelLogo(x + pad, y + pad, size - pad * 2, alpha, Z.ICON + 1)
   end
 end
 
@@ -1781,7 +1790,7 @@ local function renderOnboarding(alphaMul)
   if imageAvailable("discord") then
     discIcon = pImage(dtx, dty, dTile, dTile, "discord", Z.CARD + 6, discRowA)
   end
-  if discIcon == nil then
+  if discIcon == nil or draw.isXeno == true then
 
     local dfs = 23 * s
     pTextCentered(dtx + dTile * 0.5, dty + (dTile - dfs) * 0.5 - 1.5 * s, "D", dfs, C.WHITE, Z.CARD + 5, discRowA)
