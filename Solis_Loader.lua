@@ -479,6 +479,7 @@ local function probeDraw()
   end
 
   draw.imageOk = false
+  draw.imageProps = { Image = false, DataURL = false, Data = false }
   local okI, probeI = pcall(newDrawingRaw, DrawingLib, "Image")
   if okI and probeI ~= nil then
     local function usableProp(prop)
@@ -492,7 +493,10 @@ local function probeDraw()
       end
       return true
     end
-    draw.imageOk = usableProp("Image") or usableProp("Data")
+    draw.imageProps.Image = usableProp("Image")
+    draw.imageProps.DataURL = usableProp("DataURL")
+    draw.imageProps.Data = usableProp("Data")
+    draw.imageOk = draw.imageProps.Image or draw.imageProps.DataURL or draw.imageProps.Data
     removeRaw(probeI)
   end
 
@@ -888,17 +892,22 @@ end
 
 local function imageAvailable(kind)
   if not draw.imageOk then return false end
-  if imageBytes(kind) ~= nil then return true end
-  return imageSource(kind) ~= nil
+  local props = draw.imageProps or {}
+  if (props.Image or props.DataURL) and imageSource(kind) ~= nil then return true end
+  if props.Data and imageBytes(kind) ~= nil then return true end
+  return false
 end
 
 local function pImage(x, y, w, h, kind, z, alpha)
   if not draw.imageOk then return nil end
   if type(kind) ~= "string" or #kind == 0 then return nil end
   if w <= 0 or h <= 0 then return nil end
+  local props = draw.imageProps or {}
   local bytes = imageBytes(kind)
   local src = imageSource(kind)
-  if (bytes == nil or #bytes == 0) and (src == nil or #src == 0) then return nil end
+  local useUrl = (props.Image or props.DataURL) and src ~= nil and #src > 0
+  local useBytes = props.Data and bytes ~= nil and #bytes > 0
+  if not useUrl and not useBytes then return nil end
   local o = nextObj("Image")
   if o == nil then return nil end
   safeSet(o, "Image", "Position", v2(x, y))
@@ -906,8 +915,12 @@ local function pImage(x, y, w, h, kind, z, alpha)
   safeSet(o, "Image", "Color", C.WHITE)
   safeSet(o, "Image", "Transparency", rawAlpha(alpha))
   safeSet(o, "Image", "ZIndex", z)
-  safeSet(o, "Image", "Image", src or "")
-  safeSet(o, "Image", "Data", bytes or src or "")
+
+  if useUrl then
+    if props.Image then safeSet(o, "Image", "Image", src) end
+    if props.DataURL then safeSet(o, "Image", "DataURL", src) end
+  end
+  if useBytes then safeSet(o, "Image", "Data", bytes) end
   return o
 end
 
