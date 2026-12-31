@@ -1,6 +1,6 @@
 # SOLIS Loader
 
-Public entry loader for **SOLIS** — one key, three games: **Supes** · **Dropzone** · **Helmetcam**.
+Public entry loader for **SOLIS** — one key, one loader, every supported game.
 
 ```lua
 script_key = "YOUR_KEY"
